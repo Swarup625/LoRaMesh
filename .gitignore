@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+agent_data/
+logs/
+uploads/
+runtime_config.json
+nodes.json
