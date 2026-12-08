@@ -5,3 +5,5 @@ logs/
 uploads/
 runtime_config.json
 nodes.json
+users.db
+.flask_secret

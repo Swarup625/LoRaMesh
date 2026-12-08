@@ -11,6 +11,8 @@ import argparse
 import atexit
 import collections
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+import html
 import json
 import math
 import os
@@ -22,9 +24,28 @@ import threading
 import time
 
 import requests
-from flask import Flask, Response, jsonify, render_template, request, stream_with_context
+from flask import Flask, Response, jsonify, redirect, render_template, request, stream_with_context, url_for
+from flask_wtf.csrf import CSRFError, CSRFProtect, generate_csrf
 from werkzeug.utils import secure_filename
 
+from auth import (
+    AccountConstraintError,
+    DuplicateUserError,
+    ROLE_HOME,
+    USERS_DB_PATH,
+    authenticate_user,
+    create_managed_user,
+    current_user,
+    get_or_create_secret_key,
+    has_admin,
+    init_db,
+    list_users,
+    login_required,
+    login_user_session,
+    logout_user_session,
+    role_required,
+    update_managed_user,
+)
 from lora_config import (
     BASE_DIR,
     build_runtime_config,
@@ -35,6 +56,49 @@ from lora_config import (
 from node_agent import probe_e22_hardware
 
 app = Flask(__name__, template_folder=os.path.join(BASE_DIR, "templates"))
+app.secret_key = get_or_create_secret_key()
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.environ.get("LORA_COOKIE_SECURE", "").lower() in ("1", "true", "yes"),
+    PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
+    AUTH_DB_PATH=USERS_DB_PATH,
+    WTF_CSRF_TIME_LIMIT=None,  # token lives as long as the session (8 h)
+)
+init_db(app.config["AUTH_DB_PATH"])
+
+# Flask-WTF CSRF protection: validates a token on every POST/PUT/PATCH/DELETE
+# (form field 'csrf_token' or header 'X-CSRFToken').
+csrf = CSRFProtect(app)
+
+
+@app.errorhandler(CSRFError)
+def handle_csrf_error(exc):
+    if request.path.startswith("/api/") or request.is_json:
+        return jsonify({"error": "CSRF validation failed", "detail": exc.description}), 400
+    return render_template(
+        "login.html",
+        error="Your session security token is missing or expired. Please sign in again.",
+        next_url="",
+        logged_out=False,
+        has_admin=has_admin(app.config["AUTH_DB_PATH"]),
+    ), 400
+
+
+@app.after_request
+def _security_headers(resp):
+    """Apply no-store caching and basic hardening headers to every dynamic response.
+
+    Covers pages, API JSON, error pages and downloads, including any portal
+    sub-path added in later stages, so signed-in content is never cached.
+    """
+    if not request.path.startswith("/static/"):
+        resp.headers["Cache-Control"] = "no-store"
+        resp.headers["Pragma"] = "no-cache"
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    return resp
+
 
 UPLOADS_DIR = os.path.join(BASE_DIR, "uploads")
 LOGS_DIR = os.path.join(BASE_DIR, "logs")
@@ -265,12 +329,236 @@ def _probe_tx_ready(driver):
         return False, err_msg
 
 
+def _safe_redirect_target(next_url, role):
+    """Return where to send a user after login.
+
+    Strict allow-list: the only acceptable ``next`` value is the *exact*,
+    unmodified portal URL of the user's own role (e.g. ``/admin`` for admin).
+    Anything else - other portals, nested paths, ``..`` or encoded traversal,
+    backslashes, control characters, query strings, absolute or scheme-relative
+    URLs - is ignored and the user goes to their own portal. Comparing the raw
+    string (no decoding or normalisation) means nothing can sneak past it.
+    """
+    default_home = ROLE_HOME.get(role, "/login")
+    if isinstance(next_url, str) and next_url == default_home:
+        return default_home
+    return default_home
+
+
+def _wants_json():
+    return request.is_json or (
+        request.accept_mimetypes.best == "application/json"
+        and not request.accept_mimetypes.accept_html
+    )
+
+
+def _stage1_placeholder(title, user, description):
+    uname = html.escape(user["username"])
+    urole = html.escape(user["role"])
+    return (
+        f"<!DOCTYPE html><html lang='en'><head><meta charset='UTF-8' />"
+        f"<meta name='viewport' content='width=device-width, initial-scale=1.0' />"
+        f"<title>{title}</title>"
+        f"<style>body{{margin:0;min-height:100vh;display:grid;place-items:center;"
+        f"background:#0b111e;color:#e6edf7;font-family:system-ui,sans-serif;padding:20px;}}"
+        f".card{{max-width:520px;width:100%;background:#121b2e;border:1px solid #253659;"
+        f"border-radius:12px;padding:24px;}}h1{{margin:0 0 8px;font-size:1.25rem;}}"
+        f"p{{color:#8fa3c4;line-height:1.5;font-size:0.9rem;}}"
+        f".pill{{display:inline-block;padding:4px 10px;border-radius:999px;font-size:0.78rem;"
+        f"background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.4);color:#38bdf8;}}"
+        f"a.btn{{display:inline-block;margin-top:12px;padding:8px 14px;border-radius:8px;"
+        f"background:#18243d;border:1px solid #253659;color:#e6edf7;text-decoration:none;font-weight:600;}}"
+        f"</style></head><body><main class='card'>"
+        f"<span class='pill'>Role: {urole} &bull; User: {uname}</span>"
+        f"<h1>{title}</h1><p>{description}</p>"
+        f"<form method='POST' action='/logout'>"
+        f"<input type='hidden' name='csrf_token' value='{generate_csrf()}' />"
+        f"<button class='btn' type='submit' style='cursor:pointer;font-size:inherit;'>Logout</button>"
+        f"</form></main></body></html>"
+    )
+
+
 @app.get("/")
 def index():
-    return render_template("lora_d2d_dashboard.html")
+    user = current_user()
+    if user is None:
+        return redirect(url_for("login"))
+    return redirect(ROLE_HOME[user["role"]])
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    existing = current_user()
+    if request.method == "GET" and existing is not None:
+        return redirect(ROLE_HOME[existing["role"]])
+
+    db_path = app.config["AUTH_DB_PATH"]
+    next_url = request.values.get("next", "")
+    if request.method == "POST":
+        body = request.get_json(silent=True) if request.is_json else request.form
+        username = (body or {}).get("username", "")
+        password = (body or {}).get("password", "")
+        user = authenticate_user(username, password, db_path=db_path)
+        if user is None:
+            if _wants_json():
+                return jsonify({"error": "Invalid username or password"}), 401
+            return render_template(
+                "login.html",
+                error="Invalid username or password.",
+                next_url=next_url,
+                logged_out=False,
+                has_admin=has_admin(db_path),
+            ), 401
+
+        login_user_session(user)
+        target = _safe_redirect_target(next_url, user["role"])
+        if _wants_json():
+            return jsonify({"status": "ok", "user": user, "redirect": target}), 200
+        return redirect(target)
+
+    return render_template(
+        "login.html",
+        error=None,
+        next_url=next_url,
+        logged_out=bool(request.args.get("logged_out")),
+        has_admin=has_admin(db_path),
+    )
+
+
+@app.get("/api/csrf-token")
+def api_csrf_token():
+    """Return the session's CSRF token for JSON/API clients (send it as X-CSRFToken)."""
+    resp = jsonify({"csrf_token": generate_csrf()})
+    resp.headers["Cache-Control"] = "no-store"
+    return resp, 200
+
+
+@app.post("/logout")
+def logout():
+    logout_user_session()
+    if _wants_json():
+        return jsonify({"status": "logged_out"}), 200
+    return redirect(url_for("login", logged_out=1))
+
+
+@app.get("/api/me")
+@login_required
+def api_me():
+    return jsonify(current_user()), 200
+
+
+@app.get("/admin")
+@role_required("admin")
+def admin_portal():
+    return render_template("lora_d2d_dashboard.html", current_user=current_user())
+
+
+@app.get("/source")
+@role_required("source")
+def source_portal():
+    return _stage1_placeholder(
+        "Source Portal (Stage 1 Auth Verified)",
+        current_user(),
+        "Authentication and role-based access control are active. "
+        "The dedicated Source upload and broadcast dashboard will be built in Stage 4.",
+    )
+
+
+@app.get("/receiver")
+@role_required("receiver")
+def receiver_portal():
+    return _stage1_placeholder(
+        "Receiver Portal (Stage 1 Auth Verified)",
+        current_user(),
+        "Authentication and role-based access control are active. "
+        "The dedicated Receiver progress and download dashboard will be built in Stage 5.",
+    )
+
+
+@app.get("/api/admin/users")
+@role_required("admin")
+def api_admin_list_users():
+    actor = current_user()
+    db_path = app.config["AUTH_DB_PATH"]
+    return jsonify({
+        "users": list_users(db_path=db_path),
+        "current_user_id": actor["id"],
+    }), 200
+
+
+@app.post("/api/admin/users")
+@role_required("admin")
+def api_admin_create_user():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "Invalid JSON request body."}), 400
+
+    username = body.get("username", "")
+    password = body.get("password", "")
+    role = (body.get("role") or "").strip().lower()
+    pw_confirm = body.get("password_confirm") if "password_confirm" in body else None
+    if "password_confirm" in body and pw_confirm is None:
+        pw_confirm = ""
+
+    try:
+        created = create_managed_user(
+            username=username,
+            password=password,
+            role=role,
+            password_confirm=pw_confirm,
+            db_path=app.config["AUTH_DB_PATH"],
+        )
+    except DuplicateUserError as exc:
+        return jsonify({"error": str(exc)}), 409
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    return jsonify({"status": "created", "user": created}), 201
+
+
+@app.route("/api/admin/users/<int:user_id>", methods=["PUT", "PATCH"])
+@role_required("admin")
+def api_admin_update_user(user_id):
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "Invalid JSON request body."}), 400
+
+    allowed_fields = ("username", "role", "is_active", "password")
+    if not any(k in body for k in allowed_fields):
+        return jsonify({"error": "No valid update fields provided."}), 400
+
+    actor = current_user()
+    username = body["username"] if "username" in body else None
+    role = (body["role"] or "").strip().lower() if "role" in body and isinstance(body["role"], str) else (body["role"] if "role" in body else None)
+    is_active = body["is_active"] if "is_active" in body else None
+    password = body["password"] if "password" in body else None
+    pw_confirm = body.get("password_confirm") if "password_confirm" in body else None
+    if "password_confirm" in body and pw_confirm is None:
+        pw_confirm = ""
+
+    try:
+        updated = update_managed_user(
+            user_id,
+            actor_id=actor["id"],
+            username=username,
+            role=role,
+            is_active=is_active,
+            password=password,
+            password_confirm=pw_confirm,
+            db_path=app.config["AUTH_DB_PATH"],
+        )
+    except LookupError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except DuplicateUserError as exc:
+        return jsonify({"error": str(exc)}), 409
+    except (AccountConstraintError, ValueError) as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    return jsonify({"status": "updated", "user": updated}), 200
 
 
 @app.get("/api/nodes")
+@role_required("admin")
 def api_nodes():
     cfg = ORCH.nodes_cfg
     driver = request.args.get("driver") or cfg.get("driver", "sim")
@@ -317,6 +605,7 @@ def api_nodes():
 
 
 @app.route("/api/nodes", methods=["POST", "PUT"])
+@role_required("admin")
 def api_update_nodes():
     body = request.get_json(silent=True) or {}
     current = ORCH.nodes_cfg
@@ -346,6 +635,7 @@ def api_update_nodes():
 
 
 @app.post("/api/sim/start")
+@role_required("admin")
 def api_sim_start():
     # Switch nodes.json driver to sim and point local agents to 127.0.0.1 if requested
     cfg = ORCH.nodes_cfg
@@ -357,12 +647,14 @@ def api_sim_start():
 
 
 @app.post("/api/sim/stop")
+@role_required("admin")
 def api_sim_stop():
     ORCH.stop_sim_agents()
     return jsonify({"status": "stopped", "sim_agents_running": False}), 200
 
 
 @app.post("/api/preview")
+@role_required("admin")
 def api_preview():
     body = request.get_json(silent=True) or {}
     cfg = build_runtime_config(body)
@@ -371,6 +663,7 @@ def api_preview():
 
 
 @app.post("/api/broadcast")
+@role_required("admin")
 def api_broadcast():
     if ORCH.is_running():
         return jsonify({"error": "Broadcast already in progress"}), 409
@@ -489,6 +782,7 @@ def api_broadcast():
 
 
 @app.get("/api/logs")
+@role_required("admin")
 def api_logs():
     with ORCH.lock:
         status = ORCH.status
@@ -546,12 +840,14 @@ def api_logs():
 
 
 @app.post("/api/stop")
+@role_required("admin")
 def api_stop():
     ORCH.stop_all_sessions()
     return jsonify({"status": "stopped"}), 200
 
 
 @app.get("/api/download")
+@role_required("admin")
 def api_download():
     rx_node = ORCH.rx_node
     if not rx_node:
