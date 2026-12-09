@@ -592,6 +592,110 @@
       flex-wrap: wrap;
       gap: 6px;
     }
+
+    .dashboard-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 10px;
+    }
+
+    .nav-tab {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+
+    .nav-tab:hover {
+      color: var(--text);
+      background: var(--surface-2);
+    }
+
+    .nav-tab.active {
+      background: var(--accent-2);
+      color: #fff;
+      border-color: rgba(99, 102, 241, 0.55);
+    }
+
+    .dash-panel {
+      display: none;
+    }
+
+    .dash-panel.active {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .overview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 14px;
+    }
+
+    .stat-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .stat-label {
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .stat-value {
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .stat-sub {
+      font-size: 0.8rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    .quick-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .config-summary-bar {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.8rem;
+      font-family: var(--mono);
+    }
+
+    .log-box.tall {
+      height: 440px;
+    }
   </style>
 </head>
 
@@ -621,24 +725,168 @@
       </div>
     </header>
 
-    <!-- Node Fleet Status -->
-    <section class="card">
-      <div class="card-header">
-        <h2>Connected Raspberry Pi Fleet</h2>
-        <div style="display:flex; gap:8px; align-items:center;">
-          <span id="lastPollLabel" style="font-size:0.78rem; color:var(--muted);">Polling every 3s...</span>
-          <button type="button" class="btn" onclick="openNodeEditor()">Edit Node IPs</button>
-        </div>
-      </div>
-      <div id="nodesGrid" class="nodes-grid"></div>
-    </section>
+    <!-- Section Navigation -->
+    <nav class="dashboard-nav" aria-label="Admin Dashboard Sections">
+      <button type="button" class="nav-tab active" data-section="overview" onclick="switchSection('overview')">Overview</button>
+      <button type="button" class="nav-tab" data-section="users" onclick="switchSection('users')">User Management</button>
+      <button type="button" class="nav-tab" data-section="nodes" onclick="switchSection('nodes')">Node Management</button>
+      <button type="button" class="nav-tab" data-section="config" onclick="switchSection('config')">LoRa Configuration</button>
+      <button type="button" class="nav-tab" data-section="broadcast" onclick="switchSection('broadcast')">Broadcast Control</button>
+      <button type="button" class="nav-tab" data-section="logs" onclick="switchSection('logs')">Logs</button>
+    </nav>
 
-    <div class="grid-2">
-      <!-- Left: Configuration & Upload -->
-      <section class="card">
+    <!-- 1. Overview Section -->
+    <div id="panel-overview" class="dash-panel active">
+      <section class="card" id="overviewSection">
         <div class="card-header">
-          <h2>Radio &amp; Protocol Parameters</h2>
-          <span style="font-size:0.78rem; color:var(--muted);">Synced to all Pis before SETUP</span>
+          <div>
+            <h2>System Overview</h2>
+            <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">
+              Live summary of LoRa fleet readiness, portal accounts, radio profile, and broadcast state
+            </div>
+          </div>
+          <span id="ovDriverPill" class="pill"><span class="dot"></span>SIM</span>
+        </div>
+
+        <div class="overview-grid">
+          <div class="stat-card">
+            <span class="stat-label">Fleet Readiness</span>
+            <div id="ovNodesVal" class="stat-value">--</div>
+            <div id="ovNodesSub" class="stat-sub">Checking TX Gateway and Pi nodes...</div>
+            <div class="quick-actions">
+              <button type="button" class="btn btn-xs" onclick="switchSection('nodes')">Manage Nodes</button>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <span class="stat-label">Portal Accounts</span>
+            <div id="ovUsersVal" class="stat-value">--</div>
+            <div id="ovUsersSub" class="stat-sub">Loading SQLite user directory...</div>
+            <div class="quick-actions">
+              <button type="button" class="btn btn-xs" onclick="switchSection('users')">Manage Users</button>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <span class="stat-label">LoRa Radio Profile</span>
+            <div id="ovRadioVal" class="stat-value">--</div>
+            <div id="ovRadioSub" class="stat-sub">Calculating schedule preview...</div>
+            <div class="quick-actions">
+              <button type="button" class="btn btn-xs" onclick="switchSection('config')">Edit Parameters</button>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <span class="stat-label">Broadcast Status</span>
+            <div id="ovBroadcastVal" class="stat-value">IDLE</div>
+            <div id="ovBroadcastSub" class="stat-sub">No active transmission</div>
+            <div class="quick-actions">
+              <button type="button" class="btn btn-xs btn-primary" onclick="switchSection('broadcast')">Broadcast Control</button>
+              <button type="button" class="btn btn-xs" onclick="switchSection('logs')">View Logs</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 2. User Management Section -->
+    <div id="panel-users" class="dash-panel">
+      <section class="card" id="userMgmtSection">
+        <div class="card-header">
+          <div>
+            <h2>User Management</h2>
+            <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">
+              Create and manage Source and Receiver portal accounts (SQLite-backed, Werkzeug-hashed)
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <span id="userCountLabel" class="pill">-- accounts</span>
+            <button type="button" class="btn" onclick="fetchUsers()">Refresh</button>
+          </div>
+        </div>
+
+        <div id="userMgmtError" class="alert-box"></div>
+        <div id="userMgmtSuccess" class="alert-box success"></div>
+
+        <div class="user-mgmt-grid">
+          <form id="createUserForm" class="user-form-card" onsubmit="createUserAccount(event)">
+            <h3>Create Portal Account</h3>
+            <div class="field">
+              <label for="newUsername">Username (min 3 chars)</label>
+              <input id="newUsername" type="text" minlength="3" maxlength="64" autocomplete="off" required placeholder="e.g. source_op1" />
+            </div>
+            <div class="field">
+              <label for="newUserRole">Assigned Portal Role</label>
+              <select id="newUserRole" required>
+                <option value="source" selected>Source</option>
+                <option value="receiver">Receiver</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="newUserPassword">Password (min 8 chars)</label>
+              <input id="newUserPassword" type="password" minlength="8" autocomplete="new-password" required placeholder="Minimum 8 characters" />
+            </div>
+            <div class="field">
+              <label for="newUserPasswordConfirm">Confirm Password</label>
+              <input id="newUserPasswordConfirm" type="password" minlength="8" autocomplete="new-password" required placeholder="Re-enter password" />
+            </div>
+            <button id="createUserBtn" type="submit" class="btn btn-primary" style="margin-top:4px;">
+              Create Account
+            </button>
+          </form>
+
+          <div class="table-wrap">
+            <table class="user-table">
+              <thead>
+                <tr>
+                  <th>Username</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>Created</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="usersTableBody">
+                <tr>
+                  <td colspan="5" style="color:var(--muted); text-align:center; padding:20px;">Loading user accounts...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 3. Node Management Section -->
+    <div id="panel-nodes" class="dash-panel">
+      <section class="card" id="nodeMgmtSection">
+        <div class="card-header">
+          <div>
+            <h2>Node Management</h2>
+            <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">
+              Connected Raspberry Pi fleet, relay helper selection, and LAN address registry
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <span id="lastPollLabel" style="font-size:0.78rem; color:var(--muted);">Polling every 3s...</span>
+            <button type="button" class="btn" onclick="openNodeEditor()">Edit Node IPs</button>
+          </div>
+        </div>
+        <div id="nodesGrid" class="nodes-grid"></div>
+      </section>
+    </div>
+
+    <!-- 4. LoRa Configuration Section -->
+    <div id="panel-config" class="dash-panel">
+      <section class="card" id="loraConfigSection">
+        <div class="card-header">
+          <div>
+            <h2>LoRa Configuration</h2>
+            <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">
+              Radio &amp; D2D protocol parameters synced to all participating Pis before SETUP
+            </div>
+          </div>
+          <span style="font-size:0.78rem; color:var(--muted);">Live Schedule Preview</span>
         </div>
 
         <div class="form-grid">
@@ -699,7 +947,7 @@
           </div>
           <div class="field">
             <label for="dropDl">Receiver DL Drop Knob (Test D2D)</label>
-            <select id="dropDl">
+            <select id="dropDl" onchange="updateOverview()">
               <option value="0" selected>0% (Normal)</option>
               <option value="0.3">30% Far-Node Packet Loss</option>
               <option value="0.5">50% Far-Node Packet Loss</option>
@@ -715,125 +963,101 @@
           <span>D2D Slots S: <b id="pvS">--</b></span>
           <span>Est. K: <b id="pvK">--</b></span>
         </div>
-
-        <div id="dropzone" class="dropzone" onclick="document.getElementById('fileInput').click()">
-          <input id="fileInput" type="file" onchange="handleFileSelect(this.files[0])" />
-          <div id="fileLabel" style="font-weight:600;">Click or drop firmware / update file here</div>
-          <div id="fileSub" style="font-size:0.78rem; color:var(--muted); margin-top:4px;">Supports binaries, images,
-            patches (e.g. 5 KB – 50 KB)</div>
-        </div>
-
-        <div id="errorBanner" class="alert-box"></div>
-
-        <div style="display:flex; gap:10px; flex-wrap:wrap;">
-          <button id="startBtn" type="button" class="btn btn-primary" style="flex:1;" onclick="startBroadcast()">
-            Dump to TX Pi &amp; Start Broadcast
-          </button>
-          <button id="stopBtn" type="button" class="btn btn-danger" onclick="stopBroadcast()" disabled>
-            Stop
-          </button>
-        </div>
       </section>
+    </div>
 
-      <!-- Right: Live Telemetry & Logs -->
-      <section class="card">
+    <!-- 5. Broadcast Control Section -->
+    <div id="panel-broadcast" class="dash-panel">
+      <div class="grid-2">
+        <section class="card" id="broadcastControlSection">
+          <div class="card-header">
+            <div>
+              <h2>Broadcast Control</h2>
+              <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">
+                Upload payload, sync configuration, and launch cooperative LoRa broadcast
+              </div>
+            </div>
+            <button type="button" class="btn btn-xs" onclick="switchSection('config')">Edit LoRa Config</button>
+          </div>
+
+          <div class="config-summary-bar">
+            <span id="bcConfigSummary">Active Profile: IN865 &bull; 22 dBm &bull; 4.8k &bull; 10% DC</span>
+          </div>
+
+          <div id="dropzone" class="dropzone" onclick="document.getElementById('fileInput').click()">
+            <input id="fileInput" type="file" onchange="handleFileSelect(this.files[0])" />
+            <div id="fileLabel" style="font-weight:600;">Click or drop firmware / update file here</div>
+            <div id="fileSub" style="font-size:0.78rem; color:var(--muted); margin-top:4px;">Supports binaries, images,
+              patches (e.g. 5 KB – 50 KB)</div>
+          </div>
+
+          <div id="errorBanner" class="alert-box"></div>
+
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button id="startBtn" type="button" class="btn btn-primary" style="flex:1;" onclick="startBroadcast()">
+              Dump to TX Pi &amp; Start Broadcast
+            </button>
+            <button id="stopBtn" type="button" class="btn btn-danger" onclick="stopBroadcast()" disabled>
+              Stop
+            </button>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <h2>Live Transmission Telemetry</h2>
+            <span id="phasePill" class="pill"><span class="dot"></span>IDLE</span>
+          </div>
+
+          <div class="telemetry-stats">
+            <span>File: <strong id="telFile">--</strong></span>
+            <span>Session: <strong id="telSession">--</strong></span>
+            <span>ACKs: <strong id="telAcks">0 / 0</strong></span>
+            <span>Progress: <strong id="telPct">0%</strong></span>
+          </div>
+
+          <div class="progress-wrap">
+            <div id="progressFill" class="progress-fill"></div>
+          </div>
+
+          <div id="downloadBanner" class="download-banner">
+            <div>
+              <div style="font-weight:700; color:#86efac;">Reassembly Complete &amp; Verified</div>
+              <div style="font-size:0.78rem; color:var(--muted);">Payload decoded and SHA-256 verified on Receiver Pi
+              </div>
+            </div>
+            <a id="downloadLink" class="btn-success" href="/api/download">Download Received File</a>
+          </div>
+
+          <div style="display:flex; justify-content:flex-end;">
+            <button type="button" class="btn btn-xs" onclick="switchSection('logs')">Open Full Logs</button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- 6. Logs Section -->
+    <div id="panel-logs" class="dash-panel">
+      <section class="card" id="logsSection">
         <div class="card-header">
-          <h2>Live Telemetry &amp; Node Logs</h2>
-          <span id="phasePill" class="pill"><span class="dot"></span>IDLE</span>
-        </div>
-
-        <div class="telemetry-stats">
-          <span>File: <strong id="telFile">--</strong></span>
-          <span>Session: <strong id="telSession">--</strong></span>
-          <span>ACKs: <strong id="telAcks">0 / 0</strong></span>
-          <span>Progress: <strong id="telPct">0%</strong></span>
-        </div>
-
-        <div class="progress-wrap">
-          <div id="progressFill" class="progress-fill"></div>
-        </div>
-
-        <div id="downloadBanner" class="download-banner">
           <div>
-            <div style="font-weight:700; color:#86efac;">Reassembly Complete &amp; Verified</div>
-            <div style="font-size:0.78rem; color:var(--muted);">Payload decoded and SHA-256 verified on Receiver Pi
+            <h2>Node &amp; Broadcast Logs</h2>
+            <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">
+              Real-time stdout/stderr stream from TX Source, Relay, and Receiver processes
             </div>
           </div>
-          <a id="downloadLink" class="btn-success" href="/api/download">Download Received File</a>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <span id="logsPhasePill" class="pill"><span class="dot"></span>IDLE</span>
+            <button type="button" class="btn btn-xs" onclick="pollLogs()">Refresh Logs</button>
+          </div>
         </div>
 
         <div class="tabs" id="logTabs">
           <button type="button" class="tab-btn active" onclick="selectLogTab('tx')">TX Source</button>
         </div>
-        <pre id="logOutput" class="log-box">Waiting for broadcast...</pre>
+        <pre id="logOutput" class="log-box tall">Waiting for broadcast...</pre>
       </section>
     </div>
-
-    <!-- User Account Management Section -->
-    <section class="card" id="userMgmtSection">
-      <div class="card-header">
-        <div>
-          <h2>User Management</h2>
-          <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">
-            Create and manage Source and Receiver portal accounts (SQLite-backed, Werkzeug-hashed)
-          </div>
-        </div>
-        <div style="display:flex; gap:8px; align-items:center;">
-          <span id="userCountLabel" class="pill">-- accounts</span>
-          <button type="button" class="btn" onclick="fetchUsers()">Refresh</button>
-        </div>
-      </div>
-
-      <div id="userMgmtError" class="alert-box"></div>
-      <div id="userMgmtSuccess" class="alert-box success"></div>
-
-      <div class="user-mgmt-grid">
-        <form id="createUserForm" class="user-form-card" onsubmit="createUserAccount(event)">
-          <h3>Create Portal Account</h3>
-          <div class="field">
-            <label for="newUsername">Username (min 3 chars)</label>
-            <input id="newUsername" type="text" minlength="3" maxlength="64" autocomplete="off" required placeholder="e.g. source_op1" />
-          </div>
-          <div class="field">
-            <label for="newUserRole">Assigned Portal Role</label>
-            <select id="newUserRole" required>
-              <option value="source" selected>Source</option>
-              <option value="receiver">Receiver</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="newUserPassword">Password (min 8 chars)</label>
-            <input id="newUserPassword" type="password" minlength="8" autocomplete="new-password" required placeholder="Minimum 8 characters" />
-          </div>
-          <div class="field">
-            <label for="newUserPasswordConfirm">Confirm Password</label>
-            <input id="newUserPasswordConfirm" type="password" minlength="8" autocomplete="new-password" required placeholder="Re-enter password" />
-          </div>
-          <button id="createUserBtn" type="submit" class="btn btn-primary" style="margin-top:4px;">
-            Create Account
-          </button>
-        </form>
-
-        <div class="table-wrap">
-          <table class="user-table">
-            <thead>
-              <tr>
-                <th>Username</th>
-                <th>Role</th>
-                <th>Status</th>
-                <th>Created</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody id="usersTableBody">
-              <tr>
-                <td colspan="5" style="color:var(--muted); text-align:center; padding:20px;">Loading user accounts...</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
   </div>
 
   <!-- Node IP Editor Modal -->
@@ -943,6 +1167,86 @@
     let logPollTimer = null;
     let activeLogTab = 'tx';
     let lastLogsPayload = { logs: [], node_logs: {} };
+    let lastPreview = null;
+
+    const VALID_SECTIONS = ['overview', 'users', 'nodes', 'config', 'broadcast', 'logs'];
+
+    function switchSection(section) {
+      if (!VALID_SECTIONS.includes(section)) section = 'overview';
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.section === section);
+      });
+      document.querySelectorAll('.dash-panel').forEach(panel => {
+        panel.classList.toggle('active', panel.id === `panel-${section}`);
+      });
+      try {
+        history.replaceState(null, '', `#${section}`);
+      } catch (e) { }
+      if (section === 'users') fetchUsers();
+      if (section === 'logs') pollLogs();
+    }
+
+    function updateOverview() {
+      const nodes = fleetState.nodes || [];
+      const enabledNodes = nodes.filter(n => n.enabled);
+      const onlineNodes = enabledNodes.filter(n => n.online && n.lora_ready);
+
+      const drvPill = document.getElementById('ovDriverPill');
+      if (drvPill) {
+        const isE22 = currentDriver === 'e22';
+        drvPill.className = 'pill ' + (fleetState.tx_ready ? 'ok' : 'err');
+        drvPill.innerHTML = `<span class="dot"></span>${isE22 ? 'E22 HARDWARE' : 'LOCAL SIM'}`;
+      }
+
+      const ovNodesVal = document.getElementById('ovNodesVal');
+      const ovNodesSub = document.getElementById('ovNodesSub');
+      if (ovNodesVal && ovNodesSub) {
+        ovNodesVal.textContent = `${onlineNodes.length} / ${enabledNodes.length} Ready`;
+        const txText = fleetState.tx_ready ? 'TX Gateway Ready' : (fleetState.tx_error || 'TX Offline');
+        ovNodesSub.textContent = `${txText} • ${currentDriver === 'sim' ? (fleetState.sim_agents_running ? 'Sim cluster running' : 'Sim cluster stopped') : 'Hardware UART mode'}`;
+      }
+
+      const ovUsersVal = document.getElementById('ovUsersVal');
+      const ovUsersSub = document.getElementById('ovUsersSub');
+      if (ovUsersVal && ovUsersSub) {
+        const activeUsers = managedUsers.filter(u => u.is_active).length;
+        const srcCnt = managedUsers.filter(u => u.role === 'source').length;
+        const rxCnt = managedUsers.filter(u => u.role === 'receiver').length;
+        const admCnt = managedUsers.filter(u => u.role === 'admin').length;
+        ovUsersVal.textContent = `${managedUsers.length} Total`;
+        ovUsersSub.textContent = `${activeUsers} active • ${admCnt} admin, ${srcCnt} source, ${rxCnt} receiver`;
+      }
+
+      const band = document.getElementById('freqBand')?.value || 'IN865';
+      const pwr = document.getElementById('txPower')?.value || '22';
+      const dc = document.getElementById('dutyCycle')?.value || '10';
+      const mode = (document.getElementById('protocolMode')?.value || 'd2d').toUpperCase();
+      const dlRate = lastPreview ? lastPreview.dl_rate : `${document.getElementById('airRate')?.value || '4.8'}k`;
+      const sSlots = lastPreview ? lastPreview.d2d_slots_S : '--';
+
+      const ovRadioVal = document.getElementById('ovRadioVal');
+      const ovRadioSub = document.getElementById('ovRadioSub');
+      if (ovRadioVal && ovRadioSub) {
+        ovRadioVal.textContent = `${band} • ${pwr} dBm`;
+        ovRadioSub.textContent = `${mode} • DL ${dlRate} • ${dc}% DC • S=${sSlots} D2D slots`;
+      }
+
+      const bcSummary = document.getElementById('bcConfigSummary');
+      if (bcSummary) {
+        bcSummary.textContent = `Active Profile: ${band} • ${pwr} dBm • ${mode} • DL ${dlRate} • ${dc}% DC • D2D Slots S=${sSlots}`;
+      }
+
+      const ovBcVal = document.getElementById('ovBroadcastVal');
+      const ovBcSub = document.getElementById('ovBroadcastSub');
+      if (ovBcVal && ovBcSub) {
+        const phase = lastLogsPayload.phase || (lastLogsPayload.status ? lastLogsPayload.status.toUpperCase() : 'IDLE');
+        const pct = lastLogsPayload.progress || 0;
+        ovBcVal.textContent = `${phase} (${pct}%)`;
+        ovBcSub.textContent = lastLogsPayload.filename
+          ? `${lastLogsPayload.filename} • ACKs ${lastLogsPayload.acks || 0}/${lastLogsPayload.total_acks || 0}`
+          : 'No active transmission';
+      }
+    }
 
     function showError(msg) {
       const box = document.getElementById('errorBanner');
@@ -1020,7 +1324,7 @@
 
       const txBadge = fleetState.tx_ready
         ? `<span class="pill ok"><span class="dot"></span>${fleetState.tx_busy ? 'TX Active' : 'LoRa Ready'}</span>`
-        : `<span class="pill err"><span class="dot"></span>${fleetState.tx_error || 'Radio Offline'}</span>`;
+        : `<span class="pill err"><span class="dot"></span>${escapeHtml(fleetState.tx_error || 'Radio Offline')}</span>`;
 
       let html = `
         <div class="node-card">
@@ -1028,7 +1332,7 @@
             <span class="node-title">TX Gateway (Source)</span>
             ${txBadge}
           </div>
-          <div class="node-meta">127.0.0.1:5000 &bull; ${currentDriver.toUpperCase()}</div>
+          <div class="node-meta">127.0.0.1:5000 &bull; ${escapeHtml(currentDriver.toUpperCase())}</div>
           <div class="node-actions">
             <span style="color:var(--muted);">Orchestrator</span>
             <span style="color:var(--accent);">Primary</span>
@@ -1041,7 +1345,7 @@
         if (node.online && node.lora_ready) {
           badge = `<span class="pill ok"><span class="dot"></span>${node.busy ? 'Listening' : 'LoRa Ready'}</span>`;
         } else if (node.online) {
-          badge = `<span class="pill warn"><span class="dot"></span>${node.error || 'No Radio'}</span>`;
+          badge = `<span class="pill warn"><span class="dot"></span>${escapeHtml(node.error || 'No Radio')}</span>`;
         }
 
         const isRelay = node.role === 'relay';
@@ -1049,7 +1353,7 @@
         const control = isRelay
           ? `<label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
                <input type="checkbox" ${checked ? 'checked' : ''} ${!node.enabled ? 'disabled' : ''}
-                 onchange="toggleHelper(${node.id}, this.checked)" />
+                 onchange="toggleHelper(${Number(node.id)}, this.checked)" />
                Include Helper
              </label>`
           : `<span style="color:var(--green);">Target Recipient</span>`;
@@ -1057,19 +1361,20 @@
         html += `
           <div class="node-card" style="${!node.enabled ? 'opacity:0.55;' : ''}">
             <div class="node-top">
-              <span class="node-title">${node.label}</span>
+              <span class="node-title">${escapeHtml(node.label)}</span>
               ${badge}
             </div>
-            <div class="node-meta">${node.host}:${node.port} &bull; ${node.role.toUpperCase()}</div>
+            <div class="node-meta">${escapeHtml(node.host)}:${Number(node.port)} &bull; ${escapeHtml(node.role.toUpperCase())}</div>
             <div class="node-actions">
               ${control}
-              <span style="color:var(--muted);">ID ${node.id}</span>
+              <span style="color:var(--muted);">ID ${Number(node.id)}</span>
             </div>
           </div>
         `;
       }
       grid.innerHTML = html;
       updateTopologyPill();
+      updateOverview();
     }
 
     function toggleHelper(id, isChecked) {
@@ -1111,6 +1416,7 @@
         });
         if (!res.ok) return;
         const pv = await res.json();
+        lastPreview = pv;
         document.getElementById('pvDl').textContent = `${pv.dl_rate} (${pv.dl_airtime_ms}ms)`;
         document.getElementById('pvD2d').textContent = `${pv.d2d_rate} (${pv.d2d_airtime_ms}ms)`;
         document.getElementById('pvWp').textContent = `${pv.slot_period_s}s`;
@@ -1118,6 +1424,7 @@
         sEl.textContent = pv.d2d_slots_S;
         sEl.style.color = (payload.mode === 'd2d' && pv.d2d_slots_S < 1) ? '#ef4444' : '#38bdf8';
         document.getElementById('pvK').textContent = pv.estimated_k;
+        updateOverview();
       } catch (e) { }
     }
 
@@ -1209,7 +1516,7 @@
 
       tabsEl.innerHTML = keys.map(k => {
         const label = k === 'tx' ? 'TX Source' : (nodeLogs[k].label || `Node ${k}`);
-        return `<button type="button" class="tab-btn ${activeLogTab === k ? 'active' : ''}" onclick="selectLogTab('${k}')">${label}</button>`;
+        return `<button type="button" class="tab-btn ${activeLogTab === k ? 'active' : ''}" onclick="selectLogTab('${escapeHtml(k)}')">${escapeHtml(label)}</button>`;
       }).join('');
 
       const out = document.getElementById('logOutput');
@@ -1241,26 +1548,38 @@
           document.getElementById('telSession').textContent = `#${data.session_id}`;
         }
 
-        const pill = document.getElementById('phasePill');
-        pill.className = 'pill ' + (
+        const pillClass = 'pill ' + (
           data.status === 'complete' ? 'ok' :
             data.status === 'error' ? 'err' :
               data.status === 'running' ? 'warn' : ''
         );
-        pill.innerHTML = `<span class="dot"></span>${data.phase || data.status.toUpperCase()}`;
+        const phaseHtml = `<span class="dot"></span>${escapeHtml(data.phase || data.status.toUpperCase())}`;
+        const pill = document.getElementById('phasePill');
+        pill.className = pillClass;
+        pill.innerHTML = phaseHtml;
+        const logsPill = document.getElementById('logsPhasePill');
+        if (logsPill) {
+          logsPill.className = pillClass;
+          logsPill.innerHTML = phaseHtml;
+        }
 
         renderLogsView();
+        updateOverview();
 
         if (data.status === 'complete' || data.rx_file_ready) {
           document.getElementById('downloadBanner').classList.add('visible');
         }
-        if (data.status === 'complete' || data.status === 'error' || data.status === 'idle') {
-          if (data.status !== 'running') {
-            clearInterval(logPollTimer);
-            logPollTimer = null;
-            document.getElementById('startBtn').disabled = false;
-            document.getElementById('stopBtn').disabled = true;
+        if (data.status === 'running') {
+          document.getElementById('startBtn').disabled = true;
+          document.getElementById('stopBtn').disabled = false;
+          if (!logPollTimer) {
+            logPollTimer = setInterval(pollLogs, 500);
           }
+        } else if (data.status === 'complete' || data.status === 'error' || data.status === 'idle') {
+          clearInterval(logPollTimer);
+          logPollTimer = null;
+          document.getElementById('startBtn').disabled = false;
+          document.getElementById('stopBtn').disabled = true;
         }
       } catch (e) { }
     }
@@ -1269,10 +1588,10 @@
       const tbody = document.getElementById('nodeEditorBody');
       tbody.innerHTML = (fleetState.nodes || []).map((n, idx) => `
         <tr data-idx="${idx}">
-          <td><strong>${n.role.toUpperCase()}</strong></td>
-          <td><input type="text" class="ed-label" value="${n.label}" /></td>
-          <td><input type="text" class="ed-host" value="${n.host}" /></td>
-          <td><input type="number" class="ed-port" value="${n.port}" /></td>
+          <td><strong>${escapeHtml(n.role.toUpperCase())}</strong></td>
+          <td><input type="text" class="ed-label" value="${escapeHtml(n.label)}" /></td>
+          <td><input type="text" class="ed-host" value="${escapeHtml(n.host)}" /></td>
+          <td><input type="number" class="ed-port" value="${Number(n.port)}" /></td>
           <td><input type="checkbox" class="ed-enabled" ${n.enabled ? 'checked' : ''} ${n.role === 'receiver' ? 'disabled' : ''} /></td>
         </tr>
       `).join('');
@@ -1362,6 +1681,7 @@
         managedUsers = data.users || [];
         currentAdminId = data.current_user_id;
         renderUsersTable();
+        updateOverview();
       } catch (e) {
         showUserNotice('Failed to load user accounts.', '');
       }
@@ -1613,7 +1933,17 @@
       }
     }
 
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        closeNodeEditor();
+        closeUserEditModal();
+        closeUserPwModal();
+      }
+    });
+
     // Boot
+    const initialSection = (window.location.hash || '').replace(/^#/, '');
+    switchSection(VALID_SECTIONS.includes(initialSection) ? initialSection : 'overview');
     fetchNodes();
     setInterval(fetchNodes, 3000);
     refreshPreview();
