@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Guest Preview &bull; LoRaMesh D2D Broadcast System</title>
+  <style>
+    :root {
+      --bg: #0b111e;
+      --surface: #121b2e;
+      --surface-2: #18243d;
+      --border: #253659;
+      --text: #e6edf7;
+      --muted: #8fa3c4;
+      --accent: #38bdf8;
+      --accent-2: #6366f1;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      min-height: 100vh;
+    }
+
+    .demo-banner {
+      background: rgba(245, 158, 11, 0.16);
+      border-bottom: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fcd34d;
+      text-align: center;
+      padding: 9px 16px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .container {
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 20px;
+      display: grid;
+      gap: 18px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 20px;
+    }
+
+    .title-group h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+
+    .title-group p {
+      margin: 3px 0 0;
+      color: var(--muted);
+      font-size: 0.84rem;
+    }
+
+    .header-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .pill.ok {
+      border-color: rgba(34, 197, 94, 0.45);
+      color: #86efac;
+      background: rgba(34, 197, 94, 0.12);
+    }
+
+    .pill.warn {
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fcd34d;
+      background: rgba(245, 158, 11, 0.12);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .btn:hover:not(:disabled) {
+      border-color: var(--accent);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #4f46e5);
+      border-color: transparent;
+      color: #fff;
+    }
+
+    .tabs-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+    }
+
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.83rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: linear-gradient(135deg, #0284c7, #4f46e5);
+      border-color: transparent;
+      color: #fff;
+    }
+
+    .section-panel {
+      display: none;
+      gap: 18px;
+    }
+
+    .section-panel.active {
+      display: grid;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .card-header h2 {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+    }
+
+    .stat-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .stat-label {
+      font-size: 0.73rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .stat-val {
+      font-family: var(--mono);
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      color: var(--muted);
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .nodes-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 12px;
+    }
+
+    .node-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .node-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .field input, .field select {
+      background: var(--bg);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.85rem;
+    }
+
+    .progress-track {
+      height: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #0284c7, #22c55e);
+    }
+
+    pre.log-box {
+      margin: 0;
+      background: #070b14;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      height: 260px;
+      overflow-y: auto;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="demo-banner" id="guestAdminBanner">
+    DEMO MODE &mdash; SIMULATED DATA (Admin Portal Preview &bull; Operational Controls Disabled)
+  </div>
+
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>LoRaMesh Admin Portal &mdash; Guest Preview</h1>
+        <p>Simulated overview of user management, Raspberry Pi fleet, LoRa radio config, broadcasts &amp; logs</p>
+      </div>
+      <div class="header-controls">
+        <a href="/" class="btn">Portals</a>
+        <a href="/guest" class="btn">Overview</a>
+        <a href="/guest/source" class="btn">Source Preview</a>
+        <a href="/guest/receiver" class="btn">Receiver Preview</a>
+        <a href="/login?next=/admin" id="guestAdminLoginBtn" class="btn btn-primary">Admin Login</a>
+      </div>
+    </header>
+
+    <nav class="tabs-nav" id="guestAdminTabs" aria-label="Admin Preview Sections">
+      <button type="button" class="tab-btn active" data-tab="overview">Overview</button>
+      <button type="button" class="tab-btn" data-tab="users">User Management</button>
+      <button type="button" class="tab-btn" data-tab="nodes">Node Management</button>
+      <button type="button" class="tab-btn" data-tab="config">LoRa Configuration</button>
+      <button type="button" class="tab-btn" data-tab="broadcast">Broadcast Control</button>
+      <button type="button" class="tab-btn" data-tab="logs">Logs</button>
+    </nav>
+
+    <!-- 1. Overview -->
+    <section class="section-panel active" id="panel-overview">
+      <div class="card">
+        <div class="card-header">
+          <h2>System Overview</h2>
+          <span class="pill ok"><span class="dot"></span>Local Simulation (Simulated)</span>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">Active Nodes</span>
+            <span class="stat-val">4 / 4 Online</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Managed Accounts</span>
+            <span class="stat-val">3 Active</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Last Session</span>
+            <span class="stat-val">#42 (COMPLETE)</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Receiver Integrity</span>
+            <span class="stat-val" style="color:var(--green);">8-byte SHA-256 prefix check OK</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. User Management -->
+    <section class="section-panel" id="panel-users">
+      <div class="card">
+        <div class="card-header">
+          <h2>User Management (Simulated)</h2>
+          <button type="button" class="btn" disabled>Create User (Demo Disabled)</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Username</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th>Created</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>demo_admin</td>
+                <td><span class="pill">admin</span></td>
+                <td><span class="pill ok">Active</span></td>
+                <td>2026-01-10 09:00 UTC</td>
+                <td><button type="button" class="btn" disabled>Protected</button></td>
+              </tr>
+              <tr>
+                <td>demo_source</td>
+                <td><span class="pill">source</span></td>
+                <td><span class="pill ok">Active</span></td>
+                <td>2026-01-11 10:15 UTC</td>
+                <td><button type="button" class="btn" disabled>Disable</button></td>
+              </tr>
+              <tr>
+                <td>demo_receiver</td>
+                <td><span class="pill">receiver</span></td>
+                <td><span class="pill ok">Active</span></td>
+                <td>2026-01-11 10:20 UTC</td>
+                <td><button type="button" class="btn" disabled>Disable</button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Node Management -->
+    <section class="section-panel" id="panel-nodes">
+      <div class="card">
+        <div class="card-header">
+          <h2>Node Fleet Management (Simulated)</h2>
+          <div class="header-controls">
+            <button type="button" class="btn" disabled>Start Local Simulation</button>
+            <button type="button" class="btn" disabled>Stop Simulation</button>
+            <button type="button" class="btn" disabled>Save Node Config</button>
+          </div>
+        </div>
+        <div class="nodes-grid">
+          <div class="node-card">
+            <div class="node-top">
+              <strong>Source TX Gateway</strong>
+              <span class="pill ok"><span class="dot"></span>TX Ready</span>
+            </div>
+            <span style="font-size:0.8rem; color:var(--muted);">Role: Source &bull; RFC 5053 Encoder</span>
+          </div>
+          <div class="node-card">
+            <div class="node-top">
+              <strong>Relay Node-1 (ED0)</strong>
+              <span class="pill ok"><span class="dot"></span>Online</span>
+            </div>
+            <span style="font-size:0.8rem; color:var(--muted);">Role: Relay &bull; D2D Helper Active</span>
+          </div>
+          <div class="node-card">
+            <div class="node-top">
+              <strong>Relay Node-2 (ED1)</strong>
+              <span class="pill ok"><span class="dot"></span>Online</span>
+            </div>
+            <span style="font-size:0.8rem; color:var(--muted);">Role: Relay &bull; D2D Helper Active</span>
+          </div>
+          <div class="node-card">
+            <div class="node-top">
+              <strong>Receiver Node-1 (ED2)</strong>
+              <span class="pill ok"><span class="dot"></span>LoRa Ready</span>
+            </div>
+            <span style="font-size:0.8rem; color:var(--muted);">Role: Receiver &bull; 8-byte SHA-256 prefix check OK</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. LoRa Configuration -->
+    <section class="section-panel" id="panel-config">
+      <div class="card">
+        <div class="card-header">
+          <h2>LoRa Radio &amp; D2D Protocol Configuration (Read-Only)</h2>
+          <button type="button" class="btn" disabled>Preview Schedule</button>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="cfgDriver">Driver Mode</label>
+            <select id="cfgDriver" disabled>
+              <option selected>Local Simulation (sim)</option>
+              <option>E22 Hardware (e22)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cfgFreq">Frequency Band</label>
+            <input id="cfgFreq" type="text" value="IN865 (866.125 MHz)" disabled />
+          </div>
+          <div class="field">
+            <label for="cfgAirRate">DL Air Rate</label>
+            <input id="cfgAirRate" type="text" value="4.8 kbps (SF7)" disabled />
+          </div>
+          <div class="field">
+            <label for="cfgD2dRate">D2D Air Rate</label>
+            <input id="cfgD2dRate" type="text" value="1.2 kbps (SF10)" disabled />
+          </div>
+          <div class="field">
+            <label for="cfgDuty">Duty Cycle (%)</label>
+            <input id="cfgDuty" type="text" value="10.0%" disabled />
+          </div>
+          <div class="field">
+            <label for="cfgFrag">Fragment Size (bytes)</label>
+            <input id="cfgFrag" type="text" value="50" disabled />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Broadcast Control -->
+    <section class="section-panel" id="panel-broadcast">
+      <div class="card">
+        <div class="card-header">
+          <h2>Broadcast Control (Simulated)</h2>
+          <span class="pill ok"><span class="dot"></span>COMPLETE &bull; 100%</span>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">Payload File</span>
+            <span class="stat-val">firmware_v2.4.bin (2.40 KB)</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Session ID</span>
+            <span class="stat-val">#42</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">ACKs Collected</span>
+            <span class="stat-val">3 / 3</span>
+          </div>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill"></div>
+        </div>
+        <div class="header-controls">
+          <button type="button" class="btn btn-primary" disabled>Start Broadcast (Demo Disabled)</button>
+          <button type="button" class="btn" disabled>Stop Broadcast</button>
+          <button type="button" class="btn" disabled>Download Received File</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Logs -->
+    <section class="section-panel" id="panel-logs">
+      <div class="card">
+        <div class="card-header">
+          <h2>Simulated Broadcast &amp; Node Logs</h2>
+          <span class="pill warn"><span class="dot"></span>DEMO MODE &mdash; SIMULATED DATA</span>
+        </div>
+        <pre class="log-box" id="guestAdminLogs">[14:22:01 source] Session #42 initialized: firmware_v2.4.bin (2458 bytes), K=[21]
+[14:22:02 source] SETUP 1/3 broadcast on IN865 (866.125 MHz)
+[14:22:05 relay ED0] batch 0 DECODED at superslot 14; starting D2D cooperation
+[14:22:06 relay ED1] batch 0 DECODED at superslot 15; sending D2D repair symbols
+[14:22:09 receiver ED2] batch 0 DECODED at superslot 24 from 22 symbols
+[14:22:09 receiver ED2] update written to update_session42_receiver.bin, SHA-256 check OK
+[14:22:10 receiver ED2] sent ACK n=25 superslot 0/3 batch 0
+[14:22:11 source] all 3 EDs updated; broadcast COMPLETE</pre>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      const nav = document.getElementById('guestAdminTabs');
+      if (!nav) return;
+      const buttons = nav.querySelectorAll('.tab-btn');
+      buttons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.getAttribute('data-tab');
+          buttons.forEach((b) => b.classList.toggle('active', b === btn));
+          document.querySelectorAll('.section-panel').forEach((panel) => {
+            panel.classList.toggle('active', panel.id === 'panel-' + target);
+          });
+        });
+      });
+    })();
+  </script>
+</body>
+
+</html>

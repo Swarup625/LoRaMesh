@@ -377,6 +377,10 @@
       </div>
       <div class="header-controls">
         <span class="pill warn"><span class="dot"></span>DEMO MODE &mdash; SIMULATED DATA</span>
+        <a href="/" class="btn">Portals</a>
+        <a href="/guest/admin" class="btn">Admin Preview</a>
+        <a href="/guest/source" class="btn">Source Preview</a>
+        <a href="/guest/receiver" class="btn">Receiver Preview</a>
         <a href="/login" id="backToLoginBtn" class="btn btn-primary">Back to Login</a>
       </div>
     </header>
@@ -400,7 +404,7 @@
         <div class="arch-arrow" aria-hidden="true">&rarr;</div>
         <div class="arch-box">
           <strong>3. Receiver (Target Node)</strong>
-          <span>Combines direct DL frames with D2D relay repair symbols to recover lost packets, reassemble the file, and verify SHA-256.</span>
+          <span>Combines direct DL frames with D2D relay repair symbols to recover lost packets, reassemble the file, and run an 8-byte SHA-256 prefix check.</span>
         </div>
       </div>
     </section>
@@ -439,7 +443,7 @@
         <div class="node-card">
           <div class="node-top">
             <span class="node-title">Receiver Node</span>
-            <span class="pill ok"><span class="dot"></span>SHA-256 Verified</span>
+            <span class="pill ok"><span class="dot"></span>8-byte SHA-256 prefix check OK</span>
           </div>
           <div class="node-meta">ROLE: RECEIVER (ED2) &bull; TARGET</div>
           <div style="font-size:0.79rem; color:var(--muted);">Recovered 50% DL loss via D2D relay symbols</div>

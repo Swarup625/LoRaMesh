@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Select Portal &bull; LoRaMesh D2D Broadcast System</title>
+  <style>
+    :root {
+      --bg: #0b111e;
+      --surface: #121b2e;
+      --surface-2: #18243d;
+      --border: #253659;
+      --text: #e6edf7;
+      --muted: #8fa3c4;
+      --accent: #38bdf8;
+      --accent-2: #6366f1;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--sans);
+      background:
+        radial-gradient(circle at 18% 18%, rgba(56, 189, 248, 0.1), transparent 42%),
+        radial-gradient(circle at 82% 82%, rgba(99, 102, 241, 0.12), transparent 46%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 36px 20px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      flex: 1;
+      justify-content: center;
+    }
+
+    .hero {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 13px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: var(--accent);
+    }
+
+    .hero h1 {
+      margin: 0;
+      font-size: clamp(1.6rem, 3.2vw, 2.25rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .hero p {
+      margin: 0;
+      max-width: 680px;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .portal-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    @media (max-width: 900px) {
+      .portal-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .portal-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+      transition: border-color 0.18s ease, transform 0.18s ease;
+    }
+
+    .portal-card:hover {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+    }
+
+    .card-top {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .role-tag {
+      display: inline-flex;
+      align-self: flex-start;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .role-admin {
+      background: rgba(99, 102, 241, 0.16);
+      border: 1px solid rgba(99, 102, 241, 0.45);
+      color: #a5b4fc;
+    }
+
+    .role-source {
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #7dd3fc;
+    }
+
+    .role-receiver {
+      background: rgba(34, 197, 94, 0.14);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      color: #86efac;
+    }
+
+    .portal-card h2 {
+      margin: 0;
+      font-size: 1.2rem;
+      font-weight: 700;
+    }
+
+    .portal-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    .feature-list {
+      margin: 4px 0 0;
+      padding-left: 18px;
+      color: #cbd5e1;
+      font-size: 0.84rem;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .card-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border-radius: 9px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      transition: filter 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #4f46e5);
+      border-color: transparent;
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.1);
+    }
+
+    .btn-secondary {
+      background: var(--surface-2);
+      color: var(--accent);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.1);
+    }
+
+    .footer-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 18px;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .footer-bar a {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .footer-bar a:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+
+<body>
+  <main class="container">
+    <section class="hero">
+      <span class="badge">LoRaMesh &bull; D2D-Aided LoRa Broadcast System</span>
+      <h1>Choose Your LoRaMesh Portal</h1>
+      <p>
+        Sign in to your assigned workspace for live operations, or explore any portal safely in read-only Guest Preview mode using simulated data.
+      </p>
+    </section>
+
+    <section class="portal-grid" id="portalSelectionGrid">
+      <!-- Admin Portal Card -->
+      <article class="portal-card" id="adminPortalCard">
+        <div class="card-top">
+          <span class="role-tag role-admin">Administrator</span>
+          <h2>Admin Portal</h2>
+          <p>Full system orchestration, fleet management, and radio parameter control.</p>
+          <ul class="feature-list">
+            <li>Manage Source &amp; Receiver accounts</li>
+            <li>Monitor Raspberry Pi relay &amp; receiver nodes</li>
+            <li>Configure LoRa radio &amp; D2D protocol parameters</li>
+            <li>Control Local Simulation, broadcasts &amp; live logs</li>
+          </ul>
+        </div>
+        <div class="card-actions">
+          <a href="/login?next=/admin" id="adminLoginBtn" class="btn btn-primary">Admin Login</a>
+          <a href="/guest/admin" id="adminGuestBtn" class="btn btn-secondary">Guest Preview</a>
+        </div>
+      </article>
+
+      <!-- Source Portal Card -->
+      <article class="portal-card" id="sourcePortalCard">
+        <div class="card-top">
+          <span class="role-tag role-source">Transmitter</span>
+          <h2>Source Portal</h2>
+          <p>Upload payloads and initiate cooperative LoRa broadcasts to target receivers.</p>
+          <ul class="feature-list">
+            <li>Select an online, LoRa-ready target receiver</li>
+            <li>Upload binary or firmware files with RFC 5053 validation</li>
+            <li>Start and stop owned broadcast sessions</li>
+            <li>Track live phase, progress, ACKs &amp; TX logs</li>
+          </ul>
+        </div>
+        <div class="card-actions">
+          <a href="/login?next=/source" id="sourceLoginBtn" class="btn btn-primary">Source Login</a>
+          <a href="/guest/source" id="sourceGuestBtn" class="btn btn-secondary">Guest Preview</a>
+        </div>
+      </article>
+
+      <!-- Receiver Portal Card -->
+      <article class="portal-card" id="receiverPortalCard">
+        <div class="card-top">
+          <span class="role-tag role-receiver">Target Node</span>
+          <h2>Receiver Portal</h2>
+          <p>Monitor incoming Raptor-coded transmissions, integrity checks, and downloads.</p>
+          <ul class="feature-list">
+            <li>Inspect receiver online &amp; LoRa readiness status</li>
+            <li>Follow superslots, decoded batches &amp; D2D/ACK telemetry</li>
+            <li>Verify 8-byte SHA-256 prefix check before download</li>
+            <li>Download completed files with original filenames</li>
+          </ul>
+        </div>
+        <div class="card-actions">
+          <a href="/login?next=/receiver" id="receiverLoginBtn" class="btn btn-primary">Receiver Login</a>
+          <a href="/guest/receiver" id="receiverGuestBtn" class="btn btn-secondary">Guest Preview</a>
+        </div>
+      </article>
+    </section>
+
+    <footer class="footer-bar">
+      <span>Role-based access control is enforced server-side. Guest previews use static simulated data only.</span>
+      <a href="/guest" id="guestOverviewLink">View System Architecture Overview &rarr;</a>
+    </footer>
+  </main>
+</body>
+
+</html>

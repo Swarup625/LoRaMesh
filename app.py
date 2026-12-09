@@ -445,7 +445,7 @@ def _stage1_placeholder(title, user, description):
 def index():
     user = current_user()
     if user is None:
-        return redirect(url_for("login"))
+        return render_template("portal_select.html")
     return redirect(ROLE_HOME[user["role"]])
 
 
@@ -490,8 +490,26 @@ def login():
 
 @app.get("/guest")
 def guest_portal():
-    """Read-only public Demo Mode dashboard using static simulated data only."""
+    """Read-only public Demo Mode landing page using static simulated data only."""
     return render_template("guest_dashboard.html")
+
+
+@app.get("/guest/admin")
+def guest_admin_portal():
+    """Read-only simulated Admin Portal preview."""
+    return render_template("guest_admin.html")
+
+
+@app.get("/guest/source")
+def guest_source_portal():
+    """Read-only simulated Source Portal preview."""
+    return render_template("guest_source.html")
+
+
+@app.get("/guest/receiver")
+def guest_receiver_portal():
+    """Read-only simulated Receiver Portal preview."""
+    return render_template("guest_receiver.html")
 
 
 @app.get("/api/csrf-token")

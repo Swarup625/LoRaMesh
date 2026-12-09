@@ -21,7 +21,17 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import app as app_module  # noqa: E402
 import auth  # noqa: E402
 
-PUBLIC_ENDPOINTS = {"static", "index", "login", "logout", "api_csrf_token", "guest_portal"}
+PUBLIC_ENDPOINTS = {
+    "static",
+    "index",
+    "login",
+    "logout",
+    "api_csrf_token",
+    "guest_portal",
+    "guest_admin_portal",
+    "guest_source_portal",
+    "guest_receiver_portal",
+}
 PASSWORDS = {"adm": "AdminPass123", "src": "SourcePass123", "rcv": "ReceiverPass123"}
 
 
