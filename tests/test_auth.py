@@ -26,6 +26,8 @@ PUBLIC_ENDPOINTS = {
     "index",
     "login",
     "logout",
+    "demo_login",
+    "demo_exit",
     "api_csrf_token",
     "guest_portal",
     "guest_admin_portal",

@@ -218,6 +218,24 @@
       background: rgba(56, 189, 248, 0.1);
     }
 
+    .btn-demo {
+      width: 100%;
+      background: rgba(245, 158, 11, 0.14);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fcd34d;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    .btn-demo:hover {
+      border-color: #fbbf24;
+      background: rgba(245, 158, 11, 0.24);
+    }
+
+    .demo-form {
+      margin: 0;
+    }
+
     .footer-bar {
       display: flex;
       flex-wrap: wrap;
@@ -270,6 +288,10 @@
         </div>
         <div class="card-actions">
           <a href="/login?next=/admin" id="adminLoginBtn" class="btn btn-primary">Admin Login</a>
+          <form method="POST" action="/demo/login/admin" class="demo-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <button type="submit" id="adminDemoLoginBtn" class="btn btn-demo">Admin Demo Login</button>
+          </form>
           <a href="/guest/admin" id="adminGuestBtn" class="btn btn-secondary">Guest Preview</a>
         </div>
       </article>
@@ -289,6 +311,10 @@
         </div>
         <div class="card-actions">
           <a href="/login?next=/source" id="sourceLoginBtn" class="btn btn-primary">Source Login</a>
+          <form method="POST" action="/demo/login/source" class="demo-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <button type="submit" id="sourceDemoLoginBtn" class="btn btn-demo">Source Demo Login</button>
+          </form>
           <a href="/guest/source" id="sourceGuestBtn" class="btn btn-secondary">Guest Preview</a>
         </div>
       </article>
@@ -308,6 +334,10 @@
         </div>
         <div class="card-actions">
           <a href="/login?next=/receiver" id="receiverLoginBtn" class="btn btn-primary">Receiver Login</a>
+          <form method="POST" action="/demo/login/receiver" class="demo-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <button type="submit" id="receiverDemoLoginBtn" class="btn btn-demo">Receiver Demo Login</button>
+          </form>
           <a href="/guest/receiver" id="receiverGuestBtn" class="btn btn-secondary">Guest Preview</a>
         </div>
       </article>

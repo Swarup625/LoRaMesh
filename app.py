@@ -34,19 +34,24 @@ from auth import (
     DuplicateUserError,
     ROLE_HOME,
     USERS_DB_PATH,
+    VALID_ROLES,
     authenticate_user,
     create_managed_user,
     current_user,
+    demo_role_required,
     get_or_create_secret_key,
     has_admin,
     init_db,
+    is_demo_user,
     list_users,
+    login_demo_session,
     login_required,
     login_user_session,
     logout_user_session,
     role_required,
     update_managed_user,
 )
+from demo_sandbox import DemoSandboxManager
 from lora_config import (
     BAND_CHANNELS,
     BASE_DIR,
@@ -512,6 +517,38 @@ def guest_receiver_portal():
     return render_template("guest_receiver.html")
 
 
+@app.post("/demo/login/<role>")
+def demo_login(role):
+    """Establish an isolated one-click demo session and redirect to the portal."""
+    clean_role = (role or "").strip().lower()
+    if clean_role not in VALID_ROLES:
+        return jsonify({"error": "Invalid demo portal role."}), 404
+    login_demo_session(clean_role)
+    if _wants_json():
+        return jsonify({"status": "ok", "demo_mode": True, "role": clean_role, "redirect": ROLE_HOME[clean_role]}), 200
+    return redirect(ROLE_HOME[clean_role])
+
+
+@app.post("/demo/exit")
+def demo_exit():
+    """Exit an active demo session cleanly without affecting normal authenticated users."""
+    user = current_user()
+    if user is None:
+        if _wants_json():
+            return jsonify({"status": "no_active_demo"}), 200
+        return redirect(url_for("index"))
+    if not user.get("is_demo"):
+        if _wants_json():
+            return jsonify({"error": "Only active demo sessions can exit demo mode."}), 403
+        return redirect(ROLE_HOME.get(user["role"], url_for("index")))
+
+    DEMO_SANDBOX.drop(user.get("demo_sid"))
+    logout_user_session()
+    if _wants_json():
+        return jsonify({"status": "exited_demo"}), 200
+    return redirect(url_for("index"))
+
+
 @app.get("/api/csrf-token")
 def api_csrf_token():
     """Return the session's CSRF token for JSON/API clients (send it as X-CSRFToken)."""
@@ -522,6 +559,9 @@ def api_csrf_token():
 
 @app.post("/logout")
 def logout():
+    user = current_user()
+    if user and user.get("is_demo"):
+        DEMO_SANDBOX.drop(user.get("demo_sid"))
     logout_user_session()
     if _wants_json():
         return jsonify({"status": "logged_out"}), 200
@@ -535,21 +575,24 @@ def api_me():
 
 
 @app.get("/admin")
-@role_required("admin")
+@role_required("admin", allow_demo=True)
 def admin_portal():
-    return render_template("lora_d2d_dashboard.html", current_user=current_user())
+    user = current_user()
+    return render_template("lora_d2d_dashboard.html", current_user=user, is_demo=is_demo_user(user))
 
 
 @app.get("/source")
-@role_required("source")
+@role_required("source", allow_demo=True)
 def source_portal():
-    return render_template("source_portal.html", current_user=current_user())
+    user = current_user()
+    return render_template("source_portal.html", current_user=user, is_demo=is_demo_user(user))
 
 
 @app.get("/receiver")
-@role_required("receiver")
+@role_required("receiver", allow_demo=True)
 def receiver_portal():
-    return render_template("receiver_portal.html", current_user=current_user())
+    user = current_user()
+    return render_template("receiver_portal.html", current_user=user, is_demo=is_demo_user(user))
 
 
 @app.get("/api/admin/users")
@@ -1560,6 +1603,253 @@ def api_download():
             return jsonify({"error": "No receiver node configured"}), 404
         rx_node = receivers[0]
     return _proxy_receiver_download(rx_node, expose_node_addr=True)
+
+
+DEMO_SANDBOX = DemoSandboxManager()
+DEMO_MAX_UPLOAD_BYTES = 256 * 1024  # 256 KB cap for simulated demo uploads
+
+
+def _read_demo_upload_bounded(uploaded):
+    """Read at most DEMO_MAX_UPLOAD_BYTES + 1 bytes without buffering oversized files."""
+    raw = uploaded.stream.read(DEMO_MAX_UPLOAD_BYTES + 1)
+    if len(raw) > DEMO_MAX_UPLOAD_BYTES:
+        return None, f"Demo upload exceeds the {DEMO_MAX_UPLOAD_BYTES // 1024} KB simulated file size limit.", 413
+    return raw, None, 200
+
+
+def _demo_sid():
+    user = current_user() or {}
+    return user.get("demo_sid", "default")
+
+
+@app.get("/api/demo/admin/users")
+@demo_role_required("admin")
+def api_demo_admin_list_users():
+    return jsonify({
+        "users": DEMO_SANDBOX.list_users(_demo_sid()),
+        "current_user_id": 1,
+        "demo_mode": True,
+    }), 200
+
+
+@app.post("/api/demo/admin/users")
+@demo_role_required("admin")
+def api_demo_admin_create_user():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "Invalid JSON request body."}), 400
+    username = body.get("username", "")
+    password = body.get("password", "")
+    role = (body.get("role") or "").strip().lower()
+    pw_confirm = body.get("password_confirm") if "password_confirm" in body else None
+    if "password_confirm" in body and pw_confirm is None:
+        pw_confirm = ""
+    try:
+        created = DEMO_SANDBOX.create_user(
+            _demo_sid(), username=username, password=password, role=role, password_confirm=pw_confirm
+        )
+    except DuplicateUserError as exc:
+        return jsonify({"error": str(exc)}), 409
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"status": "created", "user": created, "demo_mode": True}), 201
+
+
+@app.route("/api/demo/admin/users/<int:user_id>", methods=["PUT", "PATCH"])
+@demo_role_required("admin")
+def api_demo_admin_update_user(user_id):
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "Invalid JSON request body."}), 400
+    allowed_fields = ("username", "role", "is_active", "password")
+    if not any(k in body for k in allowed_fields):
+        return jsonify({"error": "No valid update fields provided."}), 400
+    username = body["username"] if "username" in body else None
+    role = (
+        (body["role"] or "").strip().lower()
+        if "role" in body and isinstance(body["role"], str)
+        else (body["role"] if "role" in body else None)
+    )
+    is_active = body["is_active"] if "is_active" in body else None
+    password = body["password"] if "password" in body else None
+    pw_confirm = body.get("password_confirm") if "password_confirm" in body else None
+    if "password_confirm" in body and pw_confirm is None:
+        pw_confirm = ""
+    try:
+        updated = DEMO_SANDBOX.update_user(
+            _demo_sid(),
+            user_id,
+            username=username,
+            role=role,
+            is_active=is_active,
+            password=password,
+            password_confirm=pw_confirm,
+        )
+    except LookupError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except DuplicateUserError as exc:
+        return jsonify({"error": str(exc)}), 409
+    except (AccountConstraintError, ValueError) as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"status": "updated", "user": updated, "demo_mode": True}), 200
+
+
+@app.get("/api/demo/nodes")
+@demo_role_required("admin")
+def api_demo_nodes():
+    return jsonify(DEMO_SANDBOX.get_nodes(_demo_sid())), 200
+
+
+@app.route("/api/demo/nodes", methods=["POST", "PUT"])
+@demo_role_required("admin")
+def api_demo_update_nodes():
+    body = request.get_json(silent=True) or {}
+    return jsonify(DEMO_SANDBOX.update_nodes(_demo_sid(), body)), 200
+
+
+@app.post("/api/demo/sim/start")
+@demo_role_required("admin")
+def api_demo_sim_start():
+    return jsonify(DEMO_SANDBOX.set_sim_running(_demo_sid(), True)), 200
+
+
+@app.post("/api/demo/sim/stop")
+@demo_role_required("admin")
+def api_demo_sim_stop():
+    return jsonify(DEMO_SANDBOX.set_sim_running(_demo_sid(), False)), 200
+
+
+@app.post("/api/demo/preview")
+@demo_role_required("admin")
+def api_demo_preview():
+    body = request.get_json(silent=True) or {}
+    cfg = build_runtime_config(body)
+    file_bytes = int(body.get("file_bytes", 5120) or 5120)
+    info = preview_schedule(cfg, file_bytes=file_bytes)
+    info["demo_mode"] = True
+    return jsonify(info), 200
+
+
+@app.post("/api/demo/broadcast")
+@demo_role_required("admin")
+def api_demo_broadcast():
+    uploaded = request.files.get("file")
+    if uploaded and uploaded.filename:
+        raw, err, code = _read_demo_upload_bounded(uploaded)
+        if err:
+            return jsonify({"error": err}), code
+        if len(raw) == 0:
+            return jsonify({"error": "Uploaded file is empty."}), 400
+        fname = secure_filename(uploaded.filename) or "demo_payload.bin"
+        fbytes = len(raw)
+    else:
+        fname = "firmware_v2.4.bin"
+        fbytes = 2458
+    res, err, code = DEMO_SANDBOX.start_broadcast(
+        _demo_sid(), filename=fname, file_bytes=fbytes, actor=current_user()
+    )
+    if err:
+        return jsonify({"error": err}), code
+    return jsonify(res), code
+
+
+@app.post("/api/demo/stop")
+@demo_role_required("admin")
+def api_demo_stop():
+    return jsonify(DEMO_SANDBOX.stop_broadcast(_demo_sid())), 200
+
+
+@app.get("/api/demo/logs")
+@demo_role_required("admin")
+def api_demo_logs():
+    return jsonify(DEMO_SANDBOX.get_admin_logs(_demo_sid())), 200
+
+
+@app.get("/api/demo/download")
+@demo_role_required("admin")
+def api_demo_admin_download():
+    fname, payload = DEMO_SANDBOX.get_demo_download(_demo_sid())
+    if payload is None:
+        return jsonify({"error": "No completed simulated file available."}), 404
+    safe_name = secure_filename(fname) or "demo_sample.bin"
+    return Response(
+        payload,
+        status=200,
+        content_type="application/octet-stream",
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_name}"',
+            "X-LoRaMesh-Demo-Simulated": "true",
+        },
+    )
+
+
+@app.get("/api/demo/source/receivers")
+@demo_role_required("source")
+def api_demo_source_receivers():
+    return jsonify(DEMO_SANDBOX.get_source_receivers(_demo_sid())), 200
+
+
+@app.post("/api/demo/source/broadcast")
+@demo_role_required("source")
+def api_demo_source_broadcast():
+    uploaded = request.files.get("file")
+    if not uploaded or not uploaded.filename:
+        return jsonify({"error": "No file uploaded."}), 400
+    raw, err, code = _read_demo_upload_bounded(uploaded)
+    if err:
+        return jsonify({"error": err}), code
+    if len(raw) == 0:
+        return jsonify({"error": "Uploaded file is empty."}), 400
+    fname = secure_filename(uploaded.filename) or "demo_payload.bin"
+    receiver_id = request.form.get("receiver_id")
+    res, err, code = DEMO_SANDBOX.start_broadcast(
+        _demo_sid(), filename=fname, file_bytes=len(raw), receiver_id=receiver_id, actor=current_user()
+    )
+    if err:
+        return jsonify({"error": err}), code
+    return jsonify(res), code
+
+
+@app.get("/api/demo/source/status")
+@demo_role_required("source")
+def api_demo_source_status():
+    return jsonify(DEMO_SANDBOX.get_source_status(_demo_sid())), 200
+
+
+@app.post("/api/demo/source/stop")
+@demo_role_required("source")
+def api_demo_source_stop():
+    return jsonify(DEMO_SANDBOX.stop_broadcast(_demo_sid())), 200
+
+
+@app.get("/api/demo/receiver/status")
+@demo_role_required("receiver")
+def api_demo_receiver_status():
+    return jsonify(DEMO_SANDBOX.get_receiver_status(_demo_sid())), 200
+
+
+@app.get("/api/demo/receiver/files")
+@demo_role_required("receiver")
+def api_demo_receiver_files():
+    return jsonify(DEMO_SANDBOX.get_receiver_files(_demo_sid())), 200
+
+
+@app.get("/api/demo/receiver/download")
+@demo_role_required("receiver")
+def api_demo_receiver_download():
+    fname, payload = DEMO_SANDBOX.get_demo_download(_demo_sid())
+    if payload is None:
+        return jsonify({"error": "No completed simulated file available."}), 404
+    safe_name = secure_filename(fname) or "demo_sample.bin"
+    return Response(
+        payload,
+        status=200,
+        content_type="application/octet-stream",
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_name}"',
+            "X-LoRaMesh-Demo-Simulated": "true",
+        },
+    )
 
 
 def main():

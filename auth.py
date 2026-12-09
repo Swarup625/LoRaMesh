@@ -345,13 +345,50 @@ def login_user_session(user):
     session["role"] = user["role"]
 
 
+def login_demo_session(role):
+    """Establish an isolated, ephemeral demo session (never backed by SQLite)."""
+    if role not in VALID_ROLES:
+        raise ValueError(f"Invalid demo role '{role}'.")
+    session.clear()
+    session.permanent = True
+    session["is_demo"] = True
+    session["demo_role"] = role
+    session["demo_sid"] = secrets.token_hex(8)
+    return {
+        "id": 0,
+        "username": f"demo_{role}",
+        "role": role,
+        "is_demo": True,
+        "demo_sid": session["demo_sid"],
+    }
+
+
 def logout_user_session():
     """Clear the current Flask session."""
     session.clear()
 
 
+def is_demo_user(user=None):
+    """Return True if the given (or current) user is an ephemeral demo session."""
+    u = user if user is not None else current_user()
+    return bool(u and u.get("is_demo", False))
+
+
 def current_user():
-    """Return the authenticated active user from SQLite, or None."""
+    """Return the authenticated active user (SQLite or demo session), or None."""
+    if session.get("is_demo"):
+        role = session.get("demo_role")
+        if role not in VALID_ROLES:
+            session.clear()
+            return None
+        return {
+            "id": 0,
+            "username": f"demo_{role}",
+            "role": role,
+            "is_demo": True,
+            "demo_sid": session.get("demo_sid", "default"),
+        }
+
     uid = session.get("user_id")
     if uid is None:
         return None
@@ -384,8 +421,12 @@ def login_required(view):
     return wrapped
 
 
-def role_required(*allowed_roles):
-    """Require an authenticated user whose server-verified role is in allowed_roles."""
+def role_required(*allowed_roles, allow_demo=False):
+    """Require an authenticated user whose server-verified role is in allowed_roles.
+
+    By default, ``allow_demo=False`` blocks demo sessions from real operational
+    APIs with HTTP 403. Portal pages opt in via ``allow_demo=True``.
+    """
 
     def decorator(view):
         @wraps(view)
@@ -395,6 +436,13 @@ def role_required(*allowed_roles):
                 if _is_api_request():
                     return jsonify({"error": "Authentication required"}), 401
                 return redirect(url_for("login", next=request.path))
+            if user.get("is_demo") and not allow_demo:
+                if _is_api_request():
+                    return jsonify({
+                        "error": "Forbidden: demo sessions cannot access real operational endpoints",
+                        "demo_mode": True,
+                    }), 403
+                return redirect(ROLE_HOME.get(user["role"], "/"))
             if user["role"] not in allowed_roles:
                 if _is_api_request():
                     return jsonify({
@@ -418,6 +466,30 @@ def role_required(*allowed_roles):
                     f"</div></body></html>",
                     403,
                 )
+            return view(*args, **kwargs)
+
+        return wrapped
+
+    return decorator
+
+
+def demo_role_required(*allowed_roles):
+    """Require an active demo session whose role is in allowed_roles."""
+
+    def decorator(view):
+        @wraps(view)
+        def wrapped(*args, **kwargs):
+            user = current_user()
+            if user is None:
+                return jsonify({"error": "Authentication required"}), 401
+            if not user.get("is_demo"):
+                return jsonify({"error": "Forbidden: demo API is only available in demo sessions"}), 403
+            if user["role"] not in allowed_roles:
+                return jsonify({
+                    "error": "Forbidden: insufficient permissions for this demo resource",
+                    "required_roles": list(allowed_roles),
+                    "current_role": user["role"],
+                }), 403
             return view(*args, **kwargs)
 
         return wrapped

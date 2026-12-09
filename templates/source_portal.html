@@ -395,6 +395,26 @@
 </head>
 
 <body>
+  {% if is_demo %}
+  <div id="demoSessionBanner" style="background:rgba(245,158,11,0.16);border-bottom:1px solid rgba(245,158,11,0.45);color:#fcd34d;padding:10px 18px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:12px;font-size:0.84rem;font-weight:700;letter-spacing:0.03em;">
+    <span>DEMO MODE &mdash; SIMULATED DATA (Isolated Source Sandbox &bull; No Real LoRa Broadcasts or Subprocesses)</span>
+    <form method="POST" action="/demo/exit" style="margin:0;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <button type="submit" id="exitDemoBtn" class="btn" style="padding:5px 10px;font-size:0.78rem;border-color:rgba(245,158,11,0.6);color:#fef08a;background:rgba(245,158,11,0.2);">Exit Demo</button>
+    </form>
+  </div>
+  <script>
+    (function () {
+      const origFetch = window.fetch.bind(window);
+      window.fetch = function (input, init) {
+        if (typeof input === 'string' && input.startsWith('/api/') && !input.startsWith('/api/demo/') && input !== '/api/csrf-token' && input !== '/api/me') {
+          input = '/api/demo/' + input.slice(5);
+        }
+        return origFetch(input, init);
+      };
+    })();
+  </script>
+  {% endif %}
   <div class="container">
     <header>
       <div class="title-group">
