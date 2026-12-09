@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="csrf-token" content="{{ csrf_token() }}" />
+  <title>Receiver Portal &bull; LoRaMesh D2D Broadcast System</title>
+  <style>
+    :root {
+      --bg: #0b111e;
+      --surface: #121b2e;
+      --surface-2: #18243d;
+      --border: #253659;
+      --text: #e6edf7;
+      --muted: #8fa3c4;
+      --accent: #38bdf8;
+      --accent-2: #6366f1;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 20px;
+      display: grid;
+      gap: 18px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 20px;
+    }
+
+    .title-group h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .title-group p {
+      margin: 3px 0 0;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+
+    .header-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .pill.ok {
+      border-color: rgba(34, 197, 94, 0.45);
+      color: #86efac;
+      background: rgba(34, 197, 94, 0.12);
+    }
+
+    .pill.warn {
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fcd34d;
+      background: rgba(245, 158, 11, 0.12);
+    }
+
+    .pill.err {
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.12);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    button.btn {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+
+    button.btn:hover:not(:disabled) {
+      border-color: var(--accent);
+    }
+
+    button.btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    button.btn-primary {
+      background: linear-gradient(135deg, #0284c7, #4f46e5);
+      border-color: transparent;
+      color: #fff;
+    }
+
+    button.btn-primary:hover:not(:disabled) {
+      filter: brightness(1.1);
+    }
+
+    .rx-select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.82rem;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 920px) {
+      .grid-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .card-header h2 {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .alert-box {
+      display: none;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.83rem;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    .alert-box.visible {
+      display: block;
+    }
+
+    .alert-box.ok {
+      background: rgba(34, 197, 94, 0.12);
+      border-color: rgba(34, 197, 94, 0.45);
+      color: #86efac;
+    }
+
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    @media (max-width: 640px) {
+      .telemetry-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .tel-item {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .tel-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .tel-val {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--text);
+      word-break: break-word;
+    }
+
+    .progress-wrap {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      height: 14px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #22c55e);
+      transition: width 0.3s ease;
+    }
+
+    .file-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .file-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.84rem;
+      border-bottom: 1px solid rgba(37, 54, 89, 0.6);
+      padding-bottom: 7px;
+    }
+
+    .file-row:last-of-type {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .file-row span {
+      color: var(--muted);
+    }
+
+    .file-row strong {
+      color: var(--text);
+      text-align: right;
+      word-break: break-word;
+    }
+
+    pre.log-box {
+      margin: 0;
+      background: #070b14;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      height: 270px;
+      overflow-y: auto;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>LoRaMesh Receiver Portal</h1>
+        <p>Monitor incoming D2D-aided LoRa broadcasts, SHA-256 verification, and completed file downloads</p>
+      </div>
+      <div class="header-controls">
+        <select id="receiverSelect" class="rx-select" onchange="onReceiverChange()" style="display:none;" aria-label="Select Receiver Node"></select>
+        <span id="rxConnPill" class="pill"><span class="dot"></span>Checking Receiver...</span>
+        {% if current_user %}
+        <span class="pill" title="Signed-in account"><span class="dot" style="color:var(--accent);"></span>{{ current_user.username }} ({{ current_user.role }})</span>
+        {% endif %}
+        <button type="button" class="btn" onclick="refreshAll()">Refresh</button>
+        <form method="POST" action="/logout" style="margin:0;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <button type="submit" class="btn">Logout</button>
+        </form>
+      </div>
+    </header>
+
+    <div id="rxErrorBanner" class="alert-box"></div>
+    <div id="rxNoticeBanner" class="alert-box ok"></div>
+
+    <div class="grid-2">
+      <!-- Left: Live Reception Progress -->
+      <section class="card" id="rxProgressCard">
+        <div class="card-header">
+          <div>
+            <h2>Live Reception Progress</h2>
+            <div id="rxNodeLabel" style="font-size:0.79rem; color:var(--muted); margin-top:2px;">Connecting to receiver node...</div>
+          </div>
+          <span id="rxStatusPill" class="pill"><span class="dot"></span>IDLE</span>
+        </div>
+
+        <div class="telemetry-grid">
+          <div class="tel-item">
+            <span class="tel-label">Session ID</span>
+            <span id="rxSession" class="tel-val">--</span>
+          </div>
+          <div class="tel-item">
+            <span class="tel-label">Superslot</span>
+            <span id="rxSuperslot" class="tel-val">--</span>
+          </div>
+          <div class="tel-item">
+            <span class="tel-label">Decoded Batches</span>
+            <span id="rxBatches" class="tel-val">0 / 0</span>
+          </div>
+          <div class="tel-item">
+            <span class="tel-label">Symbols / K</span>
+            <span id="rxSymbols" class="tel-val">0 / 0</span>
+          </div>
+          <div class="tel-item">
+            <span class="tel-label">D2D Heard / Sent</span>
+            <span id="rxD2dHeard" class="tel-val">0 / 0</span>
+          </div>
+          <div class="tel-item">
+            <span class="tel-label">ACKs Sent</span>
+            <span id="rxAcksSent" class="tel-val">0</span>
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.83rem; color:var(--muted);">
+          <span>Reassembly Progress</span>
+          <strong id="rxPct" style="color:var(--text);">0%</strong>
+        </div>
+
+        <div class="progress-wrap">
+          <div id="rxProgressFill" class="progress-fill"></div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <span style="font-size:0.82rem; color:var(--muted);">SHA-256 Integrity Verification</span>
+          <span id="rxShaPill" class="pill"><span class="dot"></span>PENDING</span>
+        </div>
+      </section>
+
+      <!-- Right: Received File Details & Download -->
+      <section class="card" id="rxFileCard">
+        <div class="card-header">
+          <h2>Received File &amp; Download</h2>
+          <span id="fileReadyPill" class="pill"><span class="dot"></span>Waiting</span>
+        </div>
+
+        <div class="file-card">
+          <div class="file-row">
+            <span>Original Filename</span>
+            <strong id="fileName">--</strong>
+          </div>
+          <div class="file-row">
+            <span>File Size</span>
+            <strong id="fileSize">--</strong>
+          </div>
+          <div class="file-row">
+            <span>Received Time</span>
+            <strong id="fileReceivedAt">--</strong>
+          </div>
+          <div class="file-row">
+            <span>Session</span>
+            <strong id="fileSession">--</strong>
+          </div>
+          <div class="file-row">
+            <span>Integrity Check</span>
+            <strong id="fileShaText">Pending</strong>
+          </div>
+        </div>
+
+        <div id="downloadHint" style="font-size:0.8rem; color:var(--muted);">
+          Download unlocks automatically once the file finishes decoding and passes SHA-256 verification.
+        </div>
+
+        <button id="downloadBtn" type="button" class="btn btn-primary" onclick="downloadVerifiedFile()" disabled>
+          Download Verified File
+        </button>
+      </section>
+    </div>
+
+    <!-- Bottom: Live Receiver Logs -->
+    <section class="card" id="rxLogsCard">
+      <div class="card-header">
+        <div>
+          <h2>Live Receiver Logs</h2>
+          <div id="rxLastPoll" style="font-size:0.78rem; color:var(--muted); margin-top:2px;">Polling every 1.5s...</div>
+        </div>
+        <button type="button" class="btn" style="padding:5px 10px; font-size:0.78rem;" onclick="fetchStatus()">Refresh Logs</button>
+      </div>
+      <pre id="rxLogOutput" class="log-box">Waiting for incoming LoRa broadcast...</pre>
+    </section>
+  </div>
+
+  <script>
+    const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]').content;
+    const _origFetch = window.fetch.bind(window);
+    window.fetch = (input, init = {}) => {
+      const method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+      if (!['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method)) {
+        const headers = new Headers(init.headers || (input && input.headers) || {});
+        headers.set('X-CSRFToken', CSRF_TOKEN);
+        init = { ...init, headers, credentials: 'same-origin' };
+      }
+      return _origFetch(input, init);
+    };
+
+    let selectedReceiverId = '';
+    let activeDownloadUrl = '';
+    let activeDownloadName = 'received_update.bin';
+    let lastFileReady = false;
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatBytes(bytes) {
+      if (bytes === null || bytes === undefined || !Number.isFinite(Number(bytes))) return '--';
+      const n = Number(bytes);
+      if (n < 1024) return `${n} B`;
+      if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+      return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function formatTimestamp(epochSec) {
+      if (!epochSec) return '--';
+      const d = new Date(Number(epochSec) * 1000);
+      if (Number.isNaN(d.getTime())) return '--';
+      return d.toLocaleString();
+    }
+
+    function showBanner(errMsg, okMsg) {
+      const errEl = document.getElementById('rxErrorBanner');
+      const okEl = document.getElementById('rxNoticeBanner');
+      if (errMsg) {
+        errEl.textContent = errMsg;
+        errEl.classList.add('visible');
+      } else {
+        errEl.textContent = '';
+        errEl.classList.remove('visible');
+      }
+      if (okMsg) {
+        okEl.textContent = okMsg;
+        okEl.classList.add('visible');
+      } else {
+        okEl.textContent = '';
+        okEl.classList.remove('visible');
+      }
+    }
+
+    function querySuffix() {
+      return selectedReceiverId ? `?receiver_id=${encodeURIComponent(selectedReceiverId)}` : '';
+    }
+
+    function syncReceiverSelector(receivers, currentRx) {
+      const sel = document.getElementById('receiverSelect');
+      if (!receivers || receivers.length <= 1) {
+        sel.style.display = 'none';
+        if (currentRx && currentRx.id !== undefined) {
+          selectedReceiverId = String(currentRx.id);
+        }
+        return;
+      }
+      sel.style.display = 'inline-block';
+      if (!selectedReceiverId && currentRx && currentRx.id !== undefined) {
+        selectedReceiverId = String(currentRx.id);
+      }
+      sel.textContent = '';
+      receivers.forEach(r => {
+        const opt = document.createElement('option');
+        opt.value = String(Number(r.id));
+        opt.textContent = r.label || `Receiver ${Number(r.id)}`;
+        if (opt.value === String(selectedReceiverId)) opt.selected = true;
+        sel.appendChild(opt);
+      });
+    }
+
+    function onReceiverChange() {
+      selectedReceiverId = document.getElementById('receiverSelect').value;
+      lastFileReady = false;
+      refreshAll();
+    }
+
+    function renderShaPill(statusText) {
+      const pill = document.getElementById('rxShaPill');
+      if (statusText === 'OK') {
+        pill.className = 'pill ok';
+        pill.innerHTML = '<span class="dot"></span>Verified (OK)';
+      } else if (statusText === 'FAILED') {
+        pill.className = 'pill err';
+        pill.innerHTML = '<span class="dot"></span>Verification Failed';
+      } else {
+        pill.className = 'pill';
+        pill.innerHTML = '<span class="dot"></span>Pending';
+      }
+    }
+
+    async function fetchStatus() {
+      try {
+        const res = await fetch('/api/receiver/status' + querySuffix());
+        if (res.status === 401 || res.status === 403) {
+          window.location.href = '/login';
+          return;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showBanner(data.error || `Status check failed (HTTP ${res.status}).`, '');
+          return;
+        }
+
+        syncReceiverSelector(data.receivers || [], data.receiver);
+
+        const rxLabel = (data.receiver && data.receiver.label) ? data.receiver.label : 'Receiver Node';
+        const drv = (data.driver || 'sim').toUpperCase();
+        document.getElementById('rxNodeLabel').textContent = `${rxLabel} • ${drv} Mode`;
+
+        const connPill = document.getElementById('rxConnPill');
+        if (data.online && data.lora_ready) {
+          connPill.className = 'pill ok';
+          connPill.innerHTML = `<span class="dot"></span>Online &bull; ${data.busy ? 'Listening' : 'LoRa Ready'}`;
+        } else if (data.online) {
+          connPill.className = 'pill warn';
+          connPill.innerHTML = '<span class="dot"></span>Online &bull; Radio Not Ready';
+        } else {
+          connPill.className = 'pill err';
+          connPill.innerHTML = '<span class="dot"></span>Offline';
+        }
+
+        if (!data.online && data.error) {
+          showBanner(data.error, '');
+        } else if (data.sha256_status === 'FAILED') {
+          showBanner('SHA-256 integrity verification failed. Download is blocked for safety.', '');
+        } else {
+          showBanner('', '');
+        }
+
+        const st = (data.status || 'idle').toLowerCase();
+        const stPill = document.getElementById('rxStatusPill');
+        stPill.className = 'pill ' + (
+          st === 'complete' ? 'ok' :
+            (st === 'error' || st === 'offline') ? 'err' :
+              (st === 'receiving' || st === 'listening') ? 'warn' : ''
+        );
+        stPill.innerHTML = `<span class="dot"></span>${escapeHtml(st.toUpperCase())}`;
+
+        document.getElementById('rxSession').textContent =
+          (data.session_id !== null && data.session_id !== undefined) ? `#${data.session_id}` : '--';
+        document.getElementById('rxSuperslot').textContent =
+          (data.current_superslot !== null && data.current_superslot !== undefined) ? `#${data.current_superslot}` : '--';
+        document.getElementById('rxBatches').textContent = `${data.decoded_batches || 0} / ${data.total_batches || 0}`;
+        document.getElementById('rxSymbols').textContent = `${data.symbols_received || 0} / ${data.symbols_total_k || 0}`;
+        document.getElementById('rxD2dHeard').textContent = `${data.d2d_heard || 0} / ${data.d2d_sent || 0}`;
+        document.getElementById('rxAcksSent').textContent = String(data.acks_sent || 0);
+
+        const pct = Number(data.progress_pct || 0);
+        document.getElementById('rxPct').textContent = `${pct}%`;
+        document.getElementById('rxProgressFill').style.width = `${pct}%`;
+
+        renderShaPill(data.sha256_status || 'PENDING');
+
+        const logEl = document.getElementById('rxLogOutput');
+        const lines = data.logs || [];
+        const atBottom = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 40;
+        logEl.textContent = lines.length ? lines.join('\n') : 'Waiting for incoming LoRa broadcast...';
+        if (atBottom) logEl.scrollTop = logEl.scrollHeight;
+
+        document.getElementById('rxLastPoll').textContent =
+          'Last updated: ' + new Date().toLocaleTimeString();
+
+        if (Boolean(data.file_ready) !== lastFileReady || data.file_ready) {
+          lastFileReady = Boolean(data.file_ready);
+          await fetchFiles();
+        } else if (!data.online) {
+          renderEmptyFileState('Receiver is offline.');
+        }
+      } catch (err) {
+        showBanner('Unable to reach server: ' + err.message, '');
+      }
+    }
+
+    function renderEmptyFileState(hintText) {
+      activeDownloadUrl = '';
+      document.getElementById('fileName').textContent = '--';
+      document.getElementById('fileSize').textContent = '--';
+      document.getElementById('fileReceivedAt').textContent = '--';
+      document.getElementById('fileSession').textContent = '--';
+      document.getElementById('fileShaText').textContent = 'Pending';
+      const readyPill = document.getElementById('fileReadyPill');
+      readyPill.className = 'pill';
+      readyPill.innerHTML = '<span class="dot"></span>Waiting';
+      document.getElementById('downloadHint').textContent = hintText;
+      document.getElementById('downloadBtn').disabled = true;
+    }
+
+    async function fetchFiles() {
+      try {
+        const res = await fetch('/api/receiver/files' + querySuffix());
+        if (res.status === 401 || res.status === 403) {
+          window.location.href = '/login';
+          return;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          renderEmptyFileState(data.error || 'Receiver node unavailable.');
+          return;
+        }
+
+        const files = data.files || [];
+        if (!files.length) {
+          renderEmptyFileState('Download unlocks automatically once the file finishes decoding and passes SHA-256 verification.');
+          return;
+        }
+
+        const f = files[0];
+        document.getElementById('fileName').textContent = f.filename || '--';
+        document.getElementById('fileSize').textContent = formatBytes(f.file_bytes);
+        document.getElementById('fileReceivedAt').textContent = formatTimestamp(f.received_at);
+        document.getElementById('fileSession').textContent =
+          (f.session_id !== null && f.session_id !== undefined) ? `#${f.session_id}` : '--';
+
+        const verified = f.sha_ok === true || f.sha256_status === 'OK';
+        const failed = f.sha_ok === false || f.sha256_status === 'FAILED';
+        document.getElementById('fileShaText').textContent = verified ? 'Verified (OK)' : (failed ? 'Failed' : 'Pending');
+
+        const readyPill = document.getElementById('fileReadyPill');
+        const dlBtn = document.getElementById('downloadBtn');
+        const hintEl = document.getElementById('downloadHint');
+
+        if (verified) {
+          readyPill.className = 'pill ok';
+          readyPill.innerHTML = '<span class="dot"></span>Ready &amp; Verified';
+          activeDownloadUrl = f.download_url || ('/api/receiver/download' + querySuffix());
+          activeDownloadName = f.filename || 'received_update.bin';
+          dlBtn.disabled = false;
+          hintEl.textContent = 'File passed SHA-256 verification and is ready for secure download.';
+        } else if (failed) {
+          readyPill.className = 'pill err';
+          readyPill.innerHTML = '<span class="dot"></span>Verification Failed';
+          activeDownloadUrl = '';
+          dlBtn.disabled = true;
+          hintEl.textContent = 'File failed SHA-256 verification. Download is disabled.';
+        } else {
+          readyPill.className = 'pill warn';
+          readyPill.innerHTML = '<span class="dot"></span>Verification Pending';
+          activeDownloadUrl = '';
+          dlBtn.disabled = true;
+          hintEl.textContent = 'Waiting for SHA-256 verification to complete before unlocking download.';
+        }
+      } catch (err) {
+        renderEmptyFileState('Unable to fetch file details.');
+      }
+    }
+
+    async function downloadVerifiedFile() {
+      if (!activeDownloadUrl) return;
+      const btn = document.getElementById('downloadBtn');
+      btn.disabled = true;
+      showBanner('', '');
+      try {
+        const res = await fetch(activeDownloadUrl);
+        if (res.status === 401 || res.status === 403) {
+          window.location.href = '/login';
+          return;
+        }
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          showBanner(data.error || `Download failed (HTTP ${res.status}).`, '');
+          return;
+        }
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = activeDownloadName || 'received_update.bin';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+        showBanner('', `Downloaded '${activeDownloadName}'.`);
+      } catch (err) {
+        showBanner('Download failed: ' + err.message, '');
+      } finally {
+        await fetchFiles();
+      }
+    }
+
+    async function refreshAll() {
+      await fetchStatus();
+      await fetchFiles();
+    }
+
+    // Boot
+    refreshAll();
+    setInterval(fetchStatus, 1500);
+  </script>
+</body>
+
+</html>

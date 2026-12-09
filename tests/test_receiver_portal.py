@@ -4,7 +4,9 @@ Uses a temporary SQLite database, temporary agent work_dir, Flask's test client,
 and mocked HTTP node-agent calls. Never runs real LoRa hardware or transmissions.
 """
 
+from collections import Counter
 import copy
+from html.parser import HTMLParser
 import os
 import re
 import sys
@@ -341,6 +343,123 @@ class ReceiverPortalBackendTestCase(unittest.TestCase):
         self.assertEqual(rx_c.get("/api/download").status_code, 403)
         self.assertEqual(rx_c.get("/api/source/receivers").status_code, 403)
         self.assertEqual(rx_c.get("/api/nodes").status_code, 403)
+
+    # 8. Telemetry superslot, separate D2D/ACK counts & sanitized logs
+    def test_telemetry_includes_superslot_acks_and_sanitized_logs(self):
+        logs = [
+            "[12:00:01 receiver ED1] SETUP: session 55, 1024 bytes, session starts in 2.0 s",
+            "[12:00:08 receiver ED1] superslot 20: symbols [18] / K [21], D2D heard 4",
+            "[12:00:10 receiver ED1] batch 0 DECODED at t=9.2 s (superslot 24) from 22 symbols; beta=1 eta=0.5 -> N_D2D=10",
+            "[12:00:10 receiver ED1] update written to /home/pi/agent_data/received/update_session55_receiver.bin, SHA-256 check OK",
+            "[12:00:11 receiver ED1] sent D2D n=25 superslot 0/3 batch 0 esi 10010",
+            "[12:00:12 receiver ED1] sent D2D n=26 superslot 1/3 batch 0 esi 10011",
+            "[12:00:13 receiver ED1] sent ACK n=27 superslot 2/3 batch 0 esi 10012",
+            "[12:00:14 receiver ED1] finished: completion 9.2 s, activity 8.1 s, energy 0.123 J, logs in /home/pi/agent_data/logs/rx",
+            "[12:00:15 receiver ED1] logs in C:\\Users\\pi\\agent_data\\logs\\rx_win",
+        ]
+        t = app_module._parse_receiver_telemetry(logs, {"status": "complete", "file_ready": True, "sha_ok": True})
+        # current_superslot must come from superslot/DECODED (24), NOT n=25/26/27 in sent D2D/ACK
+        self.assertEqual(t["current_superslot"], 24)
+        self.assertEqual(t["d2d_heard"], 4)
+        self.assertEqual(t["d2d_sent"], 2)
+        self.assertEqual(t["acks_sent"], 1)
+        self.assertEqual(len(t["logs"]), len(logs))
+        joined = "\n".join(t["logs"])
+        self.assertNotIn("/home/pi/", joined)
+        self.assertNotIn("C:\\Users\\pi\\", joined)
+        self.assertNotIn("logs in", joined)
+        self.assertIn("update_session55_receiver.bin", joined)
+
+    # 9. Stage 5.2 Receiver Portal HTML integrity & isolation
+    def test_receiver_portal_page_renders_clean_ui_without_admin_or_source_controls(self):
+        c = self._login("receiver_s5", "ReceiverSecret123")
+        r = c.get("/receiver")
+        self.assertEqual(r.status_code, 200)
+        rendered = r.get_data(as_text=True)
+
+        for needle in (
+            "LoRaMesh Receiver Portal",
+            "receiver_s5 (receiver)",
+            'name="csrf-token"',
+            'action="/logout"',
+            "/api/receiver/status",
+            "/api/receiver/files",
+            "/api/receiver/download",
+            'id="rxConnPill"',
+            'id="rxStatusPill"',
+            'id="rxSession"',
+            'id="rxSuperslot"',
+            'id="rxBatches"',
+            'id="rxAcksSent"',
+            'id="rxShaPill"',
+            'id="downloadBtn"',
+            'id="rxLogOutput"',
+        ):
+            self.assertIn(needle, rendered)
+
+        for forbidden in (
+            "/api/admin/users",
+            "/api/nodes",
+            "/api/sim/start",
+            "/api/broadcast",
+            "/api/source/broadcast",
+            'type="file"',
+            "10.0.1.20",
+            "10.0.1.22",
+        ):
+            self.assertNotIn(forbidden, rendered, f"Forbidden token in receiver_portal.html: {forbidden}")
+
+        void_tags = {
+            "area", "base", "br", "col", "embed", "hr", "img",
+            "input", "link", "meta", "param", "source", "track", "wbr",
+        }
+
+        class IntegrityParser(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.ids = []
+                self.stack = []
+                self.errors = []
+
+            def handle_startendtag(self, tag, attrs):
+                ln = self.getpos()[0]
+                for k, v in attrs:
+                    if k == "id":
+                        self.ids.append((v, ln))
+
+            def handle_starttag(self, tag, attrs):
+                ln = self.getpos()[0]
+                for k, v in attrs:
+                    if k == "id":
+                        self.ids.append((v, ln))
+                if tag not in void_tags:
+                    self.stack.append((tag, ln))
+
+            def handle_endtag(self, tag):
+                if tag in void_tags:
+                    return
+                ln = self.getpos()[0]
+                if not self.stack:
+                    self.errors.append(f"Unexpected </{tag}> at line {ln}")
+                    return
+                top_tag, top_ln = self.stack[-1]
+                if top_tag == tag:
+                    self.stack.pop()
+                else:
+                    self.errors.append(
+                        f"Mismatched </{tag}> at line {ln}, expected </{top_tag}> (line {top_ln})"
+                    )
+
+        parser = IntegrityParser()
+        parser.feed(rendered)
+        counts = Counter(i for i, _ in parser.ids)
+        self.assertEqual({k: v for k, v in counts.items() if v > 1}, {})
+        self.assertEqual(parser.errors, [])
+        self.assertEqual(parser.stack, [])
+
+        js_ids = set(re.findall(r"""getElementById\(['"]([^'"]+)['"]\)""", rendered))
+        self.assertGreater(len(js_ids), 15)
+        self.assertEqual(sorted(js_ids - set(counts.keys())), [])
 
 
 if __name__ == "__main__":

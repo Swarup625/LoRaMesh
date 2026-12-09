@@ -130,7 +130,9 @@ _RE_RX_SUPERSLOT = re.compile(
 _RE_RX_DECODED = re.compile(
     r"batch\s+(\d+)\s+DECODED\s+at\s+t=([0-9.]+)\s+s\s+\(superslot\s+(\d+)\)\s+from\s+(\d+)\s+symbols"
 )
-_RE_RX_WRITTEN = re.compile(r"update written to .+?, SHA-256 check (OK|FAILED)")
+_RE_RX_WRITTEN = re.compile(r"update written to (.+?), SHA-256 check (OK|FAILED)")
+_RE_RX_TX_SENT = re.compile(r"sent\s+(D2D|ACK)\s+n=(\d+)")
+_RE_RX_LOGS_DIR = re.compile(r"(?:,\s*)?\blogs in\s+\S+.*$", re.IGNORECASE)
 
 
 class BroadcastOrchestrator:
@@ -529,12 +531,7 @@ def source_portal():
 @app.get("/receiver")
 @role_required("receiver")
 def receiver_portal():
-    return _stage1_placeholder(
-        "Receiver Portal (Stage 1 Auth Verified)",
-        current_user(),
-        "Authentication and role-based access control are active. "
-        "The dedicated Receiver progress and download dashboard will be built in Stage 5.",
-    )
+    return render_template("receiver_portal.html", current_user=current_user())
 
 
 @app.get("/api/admin/users")
@@ -1248,25 +1245,44 @@ def _resolve_receiver_for_portal(receiver_id_raw=None):
     return enabled_receivers[0], enabled_receivers, None, 200
 
 
+def _sanitize_receiver_log_line(line):
+    """Strip internal filesystem paths from receiver_pi.py log lines."""
+    clean = _RE_RX_WRITTEN.sub(
+        lambda m: (
+            f"update written to {re.split(r'[\\\\/]', m.group(1).strip())[-1]}, "
+            f"SHA-256 check {m.group(2)}"
+        ),
+        line,
+    )
+    clean = _RE_RX_LOGS_DIR.sub("", clean).rstrip()
+    return clean
+
+
 def _parse_receiver_telemetry(logs, agent_data, orch_meta=None):
     """Extract safe reception progress, file details, and SHA-256 status from receiver logs."""
     orch_meta = orch_meta or {}
     session_id = None
     setup_bytes = None
+    current_superslot = None
     symbols_received = 0
     symbols_total_k = 0
     d2d_heard = 0
+    d2d_sent = 0
+    acks_sent = 0
     total_batches = 0
     decoded_batches = set()
     parsed_sha_ok = None
+    sanitized_logs = []
 
     for line in logs or []:
         if not isinstance(line, str):
             continue
+        sanitized_logs.append(_sanitize_receiver_log_line(line))
         if m_setup := _RE_RX_SETUP.search(line):
             session_id = int(m_setup.group(1))
             setup_bytes = int(m_setup.group(2))
         elif m_sup := _RE_RX_SUPERSLOT.search(line):
+            current_superslot = int(m_sup.group(1))
             syms = [int(x.strip()) for x in m_sup.group(2).split(",") if x.strip()]
             ks = [int(x.strip()) for x in m_sup.group(3).split(",") if x.strip()]
             if syms:
@@ -1279,10 +1295,16 @@ def _parse_receiver_telemetry(logs, agent_data, orch_meta=None):
             bt = int(m_dec.group(1))
             decoded_batches.add(bt)
             total_batches = max(total_batches, bt + 1)
+            current_superslot = int(m_dec.group(3))
             syms_used = int(m_dec.group(4))
             symbols_received = max(symbols_received, syms_used)
         elif m_wr := _RE_RX_WRITTEN.search(line):
-            parsed_sha_ok = m_wr.group(1) == "OK"
+            parsed_sha_ok = m_wr.group(2) == "OK"
+        elif m_tx := _RE_RX_TX_SENT.search(line):
+            if m_tx.group(1) == "ACK":
+                acks_sent += 1
+            else:
+                d2d_sent += 1
 
     agent_status = (agent_data or {}).get("status", "idle")
     file_ready = bool((agent_data or {}).get("file_ready", False))
@@ -1335,9 +1357,12 @@ def _parse_receiver_telemetry(logs, agent_data, orch_meta=None):
         "filename": filename,
         "file_bytes": int(file_bytes) if file_bytes is not None else None,
         "session_id": int(session_id) if session_id is not None else None,
+        "current_superslot": current_superslot,
         "symbols_received": symbols_received,
         "symbols_total_k": symbols_total_k,
         "d2d_heard": d2d_heard,
+        "d2d_sent": d2d_sent,
+        "acks_sent": acks_sent,
         "decoded_batches": decoded_count,
         "total_batches": total_batches if total_batches > 0 else (1 if session_id is not None else 0),
         "progress_pct": progress_pct,
@@ -1345,6 +1370,7 @@ def _parse_receiver_telemetry(logs, agent_data, orch_meta=None):
         "sha_ok": sha_ok,
         "sha256_status": sha256_status,
         "file_mtime": (agent_data or {}).get("file_mtime"),
+        "logs": sanitized_logs[-100:],
     }
 
 
