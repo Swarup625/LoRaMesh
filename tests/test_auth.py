@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import app as app_module  # noqa: E402
 import auth  # noqa: E402
 
-PUBLIC_ENDPOINTS = {"static", "index", "login", "logout", "api_csrf_token"}
+PUBLIC_ENDPOINTS = {"static", "index", "login", "logout", "api_csrf_token", "guest_portal"}
 PASSWORDS = {"adm": "AdminPass123", "src": "SourcePass123", "rcv": "ReceiverPass123"}
 
 
@@ -395,6 +395,7 @@ class TestRBAC(AuthTestBase):
                 r for r in self.protected_rules()
                 if r.endpoint not in ("source_portal", "receiver_portal", "api_me")
                 and not r.rule.startswith("/api/source/")
+                and not r.rule.startswith("/api/receiver/")
             ]
             self.assertGreater(len(admin_only), 8)
             for rule in admin_only:

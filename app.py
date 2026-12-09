@@ -123,6 +123,15 @@ _RE_DL = re.compile(r"DL n=(\d+).*?acks=(\d+)/(\d+)")
 _RE_SETUP = re.compile(r"SETUP (\d+)/(\d+) sent")
 _RE_ACKED = re.compile(r"ED (\d+) marked updated")
 
+_RE_RX_SETUP = re.compile(r"SETUP:\s+session\s+(\d+),\s+(\d+)\s+bytes")
+_RE_RX_SUPERSLOT = re.compile(
+    r"superslot\s+(\d+):\s+symbols\s+\[([0-9,\s]+)\]\s*/\s*K\s+\[([0-9,\s]+)\],\s+D2D heard\s+(\d+)"
+)
+_RE_RX_DECODED = re.compile(
+    r"batch\s+(\d+)\s+DECODED\s+at\s+t=([0-9.]+)\s+s\s+\(superslot\s+(\d+)\)\s+from\s+(\d+)\s+symbols"
+)
+_RE_RX_WRITTEN = re.compile(r"update written to .+?, SHA-256 check (OK|FAILED)")
+
 
 class BroadcastOrchestrator:
     def __init__(self):
@@ -475,6 +484,12 @@ def login():
         logged_out=bool(request.args.get("logged_out")),
         has_admin=has_admin(db_path),
     )
+
+
+@app.get("/guest")
+def guest_portal():
+    """Read-only public Demo Mode dashboard using static simulated data only."""
+    return render_template("guest_dashboard.html")
 
 
 @app.get("/api/csrf-token")
@@ -1182,6 +1197,311 @@ def api_stop():
     return jsonify({"status": "stopped"}), 200
 
 
+def _proxy_receiver_download(rx_node, *, expose_node_addr=True):
+    """Stream the completed received file from a Receiver node agent."""
+    try:
+        upstream = requests.get(_node_url(rx_node, "/received_file"), stream=True, timeout=10.0)
+    except requests.RequestException as exc:
+        if expose_node_addr:
+            return jsonify({"error": f"Receiver unreachable: {exc}"}), 502
+        return jsonify({"error": "Receiver node is currently unreachable."}), 502
+
+    if upstream.status_code != 200:
+        return jsonify({"error": "No completed file available on Receiver"}), upstream.status_code
+
+    headers = {}
+    if "Content-Disposition" in upstream.headers:
+        headers["Content-Disposition"] = upstream.headers["Content-Disposition"]
+    else:
+        fname = secure_filename(ORCH.filename or "") or "received_update.bin"
+        headers["Content-Disposition"] = f'attachment; filename="{fname}"'
+
+    return Response(
+        stream_with_context(upstream.iter_content(chunk_size=8192)),
+        status=200,
+        content_type=upstream.headers.get("Content-Type", "application/octet-stream"),
+        headers=headers,
+    )
+
+
+def _resolve_receiver_for_portal(receiver_id_raw=None):
+    """Resolve and validate an enabled receiver node for Receiver Portal APIs."""
+    all_nodes = ORCH.nodes_cfg.get("nodes", [])
+    enabled_receivers = [
+        n for n in all_nodes if n["role"] == "receiver" and bool(n.get("enabled", True))
+    ]
+    if receiver_id_raw is not None and str(receiver_id_raw).strip() != "":
+        rx_node, err = _select_receiver(all_nodes, receiver_id_raw, require_explicit=True)
+        if err:
+            return None, enabled_receivers, err, 400
+        return rx_node, enabled_receivers, None, 200
+
+    if not enabled_receivers:
+        return None, [], "No enabled receiver node configured.", 404
+
+    with ORCH.lock:
+        active_rx = ORCH.rx_node
+    if active_rx:
+        for node in enabled_receivers:
+            if int(node["id"]) == int(active_rx["id"]):
+                return node, enabled_receivers, None, 200
+    return enabled_receivers[0], enabled_receivers, None, 200
+
+
+def _parse_receiver_telemetry(logs, agent_data, orch_meta=None):
+    """Extract safe reception progress, file details, and SHA-256 status from receiver logs."""
+    orch_meta = orch_meta or {}
+    session_id = None
+    setup_bytes = None
+    symbols_received = 0
+    symbols_total_k = 0
+    d2d_heard = 0
+    total_batches = 0
+    decoded_batches = set()
+    parsed_sha_ok = None
+
+    for line in logs or []:
+        if not isinstance(line, str):
+            continue
+        if m_setup := _RE_RX_SETUP.search(line):
+            session_id = int(m_setup.group(1))
+            setup_bytes = int(m_setup.group(2))
+        elif m_sup := _RE_RX_SUPERSLOT.search(line):
+            syms = [int(x.strip()) for x in m_sup.group(2).split(",") if x.strip()]
+            ks = [int(x.strip()) for x in m_sup.group(3).split(",") if x.strip()]
+            if syms:
+                symbols_received = sum(syms)
+            if ks:
+                symbols_total_k = sum(ks)
+                total_batches = len(ks)
+            d2d_heard = int(m_sup.group(4))
+        elif m_dec := _RE_RX_DECODED.search(line):
+            bt = int(m_dec.group(1))
+            decoded_batches.add(bt)
+            total_batches = max(total_batches, bt + 1)
+            syms_used = int(m_dec.group(4))
+            symbols_received = max(symbols_received, syms_used)
+        elif m_wr := _RE_RX_WRITTEN.search(line):
+            parsed_sha_ok = m_wr.group(1) == "OK"
+
+    agent_status = (agent_data or {}).get("status", "idle")
+    file_ready = bool((agent_data or {}).get("file_ready", False))
+    sha_ok = (agent_data or {}).get("sha_ok")
+    if sha_ok is None:
+        sha_ok = parsed_sha_ok
+
+    if sha_ok is True:
+        sha256_status = "OK"
+    elif sha_ok is False:
+        sha256_status = "FAILED"
+    else:
+        sha256_status = "PENDING"
+
+    raw_name = (agent_data or {}).get("original_filename") or orch_meta.get("filename")
+    if raw_name:
+        filename = os.path.basename(str(raw_name))
+    elif file_ready and session_id is not None:
+        filename = f"update_session{session_id}_receiver.bin"
+    else:
+        filename = None
+
+    file_bytes = (agent_data or {}).get("file_size")
+    if file_bytes is None:
+        file_bytes = setup_bytes if setup_bytes is not None else orch_meta.get("file_bytes")
+    if session_id is None:
+        session_id = orch_meta.get("session_id")
+
+    decoded_count = len(decoded_batches)
+    if file_ready or agent_status == "complete" or (total_batches > 0 and decoded_count >= total_batches):
+        progress_pct = 100
+    elif symbols_total_k > 0:
+        progress_pct = min(95, int(round(100.0 * symbols_received / symbols_total_k)))
+    elif session_id is not None and agent_status == "running":
+        progress_pct = 5
+    else:
+        progress_pct = 0
+
+    if file_ready or agent_status == "complete":
+        rx_status = "complete"
+    elif agent_status == "error":
+        rx_status = "error"
+    elif agent_status == "running":
+        rx_status = "receiving" if (session_id is not None or symbols_received > 0) else "listening"
+    else:
+        rx_status = "idle"
+
+    return {
+        "status": rx_status,
+        "filename": filename,
+        "file_bytes": int(file_bytes) if file_bytes is not None else None,
+        "session_id": int(session_id) if session_id is not None else None,
+        "symbols_received": symbols_received,
+        "symbols_total_k": symbols_total_k,
+        "d2d_heard": d2d_heard,
+        "decoded_batches": decoded_count,
+        "total_batches": total_batches if total_batches > 0 else (1 if session_id is not None else 0),
+        "progress_pct": progress_pct,
+        "file_ready": file_ready,
+        "sha_ok": sha_ok,
+        "sha256_status": sha256_status,
+        "file_mtime": (agent_data or {}).get("file_mtime"),
+    }
+
+
+@app.get("/api/receiver/status")
+@role_required("receiver")
+def api_receiver_status():
+    rx_node, enabled_receivers, err, err_code = _resolve_receiver_for_portal(
+        request.args.get("receiver_id")
+    )
+    if err:
+        return jsonify({"error": err}), err_code
+
+    driver = ORCH.nodes_cfg.get("driver", "sim")
+    safe_receivers = [
+        {"id": int(n["id"]), "label": n.get("label", f"Receiver {n['id']}")}
+        for n in enabled_receivers
+    ]
+    selected_meta = {
+        "id": int(rx_node["id"]),
+        "label": rx_node.get("label", f"Receiver {rx_node['id']}"),
+    }
+
+    online = False
+    lora_ready = False
+    busy = False
+    node_error = None
+    try:
+        ping_resp = requests.get(_node_url(rx_node, "/ping"), params={"driver": driver}, timeout=1.5)
+        if ping_resp.status_code == 200:
+            pdata = ping_resp.json()
+            online = bool(pdata.get("online", True))
+            lora_ready = bool(pdata.get("lora_ready", False))
+            busy = bool(pdata.get("busy", False))
+            if pdata.get("error"):
+                node_error = str(pdata["error"])
+        else:
+            node_error = f"Receiver health check failed (HTTP {ping_resp.status_code})."
+    except requests.RequestException:
+        node_error = "Receiver node is currently unreachable."
+
+    agent_data = {}
+    if online:
+        try:
+            logs_resp = requests.get(_node_url(rx_node, "/logs"), timeout=1.5)
+            if logs_resp.status_code == 200:
+                agent_data = logs_resp.json() or {}
+        except requests.RequestException:
+            online = False
+            lora_ready = False
+            node_error = "Receiver node is currently unreachable."
+
+    orch_meta = {}
+    with ORCH.lock:
+        if ORCH.rx_node and int(ORCH.rx_node["id"]) == int(rx_node["id"]):
+            orch_meta = {
+                "filename": ORCH.filename,
+                "file_bytes": ORCH.file_bytes if ORCH.file_bytes else None,
+                "session_id": ORCH.session_id,
+            }
+
+    telemetry = _parse_receiver_telemetry(agent_data.get("logs", []), agent_data, orch_meta)
+    if not online:
+        telemetry["status"] = "offline"
+
+    payload = {
+        "driver": driver,
+        "receiver": selected_meta,
+        "receivers": safe_receivers,
+        "online": online,
+        "lora_ready": lora_ready,
+        "busy": busy,
+        **telemetry,
+    }
+    if node_error:
+        payload["error"] = node_error
+    return jsonify(payload), 200
+
+
+@app.get("/api/receiver/files")
+@role_required("receiver")
+def api_receiver_files():
+    rx_node, enabled_receivers, err, err_code = _resolve_receiver_for_portal(
+        request.args.get("receiver_id")
+    )
+    if err:
+        return jsonify({"error": err}), err_code
+
+    try:
+        logs_resp = requests.get(_node_url(rx_node, "/logs"), timeout=2.0)
+        if logs_resp.status_code != 200:
+            return jsonify({"error": "Failed to query files from receiver node."}), 502
+        agent_data = logs_resp.json() or {}
+    except requests.RequestException:
+        return jsonify({"error": "Receiver node is currently unreachable."}), 502
+
+    orch_meta = {}
+    with ORCH.lock:
+        if ORCH.rx_node and int(ORCH.rx_node["id"]) == int(rx_node["id"]):
+            orch_meta = {
+                "filename": ORCH.filename,
+                "file_bytes": ORCH.file_bytes if ORCH.file_bytes else None,
+                "session_id": ORCH.session_id,
+            }
+
+    telemetry = _parse_receiver_telemetry(agent_data.get("logs", []), agent_data, orch_meta)
+    rx_id = int(rx_node["id"])
+    rx_label = rx_node.get("label", f"Receiver {rx_id}")
+    files = []
+    if telemetry["file_ready"]:
+        files.append({
+            "receiver_id": rx_id,
+            "receiver_label": rx_label,
+            "filename": telemetry["filename"] or "received_update.bin",
+            "file_bytes": telemetry["file_bytes"],
+            "session_id": telemetry["session_id"],
+            "sha_ok": telemetry["sha_ok"],
+            "sha256_status": telemetry["sha256_status"],
+            "received_at": telemetry["file_mtime"],
+            "download_url": f"/api/receiver/download?receiver_id={rx_id}",
+        })
+
+    return jsonify({
+        "receiver": {"id": rx_id, "label": rx_label},
+        "receivers": [
+            {"id": int(n["id"]), "label": n.get("label", f"Receiver {n['id']}")}
+            for n in enabled_receivers
+        ],
+        "files": files,
+    }), 200
+
+
+@app.get("/api/receiver/download")
+@role_required("receiver")
+def api_receiver_download():
+    rx_node, _enabled, err, err_code = _resolve_receiver_for_portal(
+        request.args.get("receiver_id")
+    )
+    if err:
+        return jsonify({"error": err}), err_code
+
+    try:
+        logs_resp = requests.get(_node_url(rx_node, "/logs"), timeout=2.0)
+        if logs_resp.status_code != 200:
+            return jsonify({"error": "Failed to verify file status on receiver node."}), 502
+        agent_data = logs_resp.json() or {}
+    except requests.RequestException:
+        return jsonify({"error": "Receiver node is currently unreachable."}), 502
+
+    telemetry = _parse_receiver_telemetry(agent_data.get("logs", []), agent_data)
+    if not telemetry["file_ready"]:
+        return jsonify({"error": "No completed file available on Receiver"}), 404
+    if telemetry["sha_ok"] is False:
+        return jsonify({"error": "Received file failed SHA-256 verification and cannot be downloaded."}), 409
+
+    return _proxy_receiver_download(rx_node, expose_node_addr=False)
+
+
 @app.get("/api/download")
 @role_required("admin")
 def api_download():
@@ -1191,28 +1511,7 @@ def api_download():
         if not receivers:
             return jsonify({"error": "No receiver node configured"}), 404
         rx_node = receivers[0]
-
-    try:
-        upstream = requests.get(_node_url(rx_node, "/received_file"), stream=True, timeout=10.0)
-    except requests.RequestException as exc:
-        return jsonify({"error": f"Receiver unreachable: {exc}"}), 502
-
-    if upstream.status_code != 200:
-        return jsonify({"error": "No completed file available on Receiver"}), upstream.status_code
-
-    headers = {}
-    if "Content-Disposition" in upstream.headers:
-        headers["Content-Disposition"] = upstream.headers["Content-Disposition"]
-    else:
-        fname = ORCH.filename or "received_update.bin"
-        headers["Content-Disposition"] = f'attachment; filename="{fname}"'
-
-    return Response(
-        stream_with_context(upstream.iter_content(chunk_size=8192)),
-        status=200,
-        content_type=upstream.headers.get("Content-Type", "application/octet-stream"),
-        headers=headers,
-    )
+    return _proxy_receiver_download(rx_node, expose_node_addr=True)
 
 
 def main():

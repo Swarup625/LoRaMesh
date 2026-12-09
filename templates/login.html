@@ -121,6 +121,37 @@
     button.btn-submit:hover {
       filter: brightness(1.1);
     }
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+    .divider::before,
+    .divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+    a.btn-guest {
+      display: block;
+      text-align: center;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--accent);
+      background: var(--surface-2);
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    a.btn-guest:hover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.1);
+    }
     .footer-note {
       font-size: 0.78rem;
       color: var(--muted);
@@ -170,6 +201,9 @@
       </div>
       <button type="submit" class="btn-submit">Sign In</button>
     </form>
+
+    <div class="divider">or</div>
+    <a href="/guest" class="btn-guest">Explore as Guest</a>
 
     <div class="footer-note">
       Access is enforced server-side by role (<code>admin</code>, <code>source</code>, <code>receiver</code>).

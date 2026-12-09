@@ -290,10 +290,15 @@ def configure():
 
 @app.get("/received_file")
 def received_file():
+    with STATE.lock:
+        sha_ok = STATE.sha_ok
+        orig_name = STATE.original_filename
+    if sha_ok is False:
+        return jsonify({"error": "Received file failed SHA-256 integrity verification"}), 409
     path = STATE.find_received_file()
     if not path or not os.path.exists(path):
         return jsonify({"error": "No completed file available"}), 404
-    download_name = STATE.original_filename or os.path.basename(path)
+    download_name = os.path.basename(orig_name) if orig_name else os.path.basename(path)
     return send_file(path, as_attachment=True, download_name=download_name)
 
 
@@ -304,18 +309,29 @@ def get_logs():
         status = STATE.status
         ed_index = STATE.ed_index
         sha_ok = STATE.sha_ok
+        orig_name = STATE.original_filename
     if status == "running" and not STATE.is_running():
         rc = STATE.process.returncode if STATE.process else 1
         status = "complete" if rc == 0 else "error"
-    return jsonify({
+    received_path = STATE.find_received_file()
+    file_exists = received_path is not None and os.path.exists(received_path)
+    payload = {
         "node_id": STATE.node_id,
         "role": STATE.role,
         "ed_index": ed_index,
         "status": status,
         "sha_ok": sha_ok,
-        "file_ready": STATE.find_received_file() is not None,
+        "file_ready": file_exists,
         "logs": logs,
-    }), 200
+    }
+    if file_exists:
+        payload["original_filename"] = os.path.basename(orig_name) if orig_name else os.path.basename(received_path)
+        try:
+            payload["file_size"] = os.path.getsize(received_path)
+            payload["file_mtime"] = os.path.getmtime(received_path)
+        except OSError:
+            pass
+    return jsonify(payload), 200
 
 
 @app.post("/stop")
