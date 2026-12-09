@@ -11,6 +11,7 @@ import argparse
 import atexit
 import collections
 from concurrent.futures import ThreadPoolExecutor
+import copy
 from datetime import timedelta
 import html
 import json
@@ -47,7 +48,9 @@ from auth import (
     update_managed_user,
 )
 from lora_config import (
+    BAND_CHANNELS,
     BASE_DIR,
+    BASE_CONFIG,
     build_runtime_config,
     load_nodes_config,
     preview_schedule,
@@ -64,12 +67,18 @@ app.config.update(
     PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
     AUTH_DB_PATH=USERS_DB_PATH,
     WTF_CSRF_TIME_LIMIT=None,  # token lives as long as the session (8 h)
+    MAX_CONTENT_LENGTH=4 * 1024 * 1024,  # 4 MB upload cap
 )
 init_db(app.config["AUTH_DB_PATH"])
 
 # Flask-WTF CSRF protection: validates a token on every POST/PUT/PATCH/DELETE
 # (form field 'csrf_token' or header 'X-CSRFToken').
 csrf = CSRFProtect(app)
+
+
+@app.errorhandler(413)
+def handle_payload_too_large(_exc):
+    return jsonify({"error": "Uploaded file exceeds the maximum allowed upload size."}), 413
 
 
 @app.errorhandler(CSRFError)
@@ -131,6 +140,12 @@ class BroadcastOrchestrator:
         self.total_acks = 0
         self.active_participants = []  # nodes synced for current/latest broadcast
         self.rx_node = None
+        self.initiated_by = None  # {"id", "username", "role"}
+        self.target_receiver = None  # {"id", "label"}
+        self.file_bytes = 0
+        self.started_at = None
+        self.completed_at = None
+        self.error_message = None
         self.sim_agents = {}  # node_id -> Popen
 
     def is_running(self):
@@ -182,34 +197,70 @@ class BroadcastOrchestrator:
             rc = proc.wait()
             with self.lock:
                 if self.tx_process is proc:
+                    self.completed_at = time.time()
                     if rc == 0:
                         self.status = "complete"
                         self.phase = "COMPLETE"
                         self.progress = 100
+                        self.error_message = None
                     else:
                         self.status = "error"
                         self.phase = "ERROR"
+                        self.error_message = f"Transmission failed (exit code {rc})."
                         self.logs.append(f"[BRIDGE] source_pi.py exited with code {rc}")
         except Exception as exc:
             with self.lock:
                 self.logs.append(f"[BRIDGE ERROR] {exc}")
                 if self.tx_process is proc:
+                    self.completed_at = time.time()
                     self.status = "error"
                     self.phase = "ERROR"
+                    self.error_message = str(exc)
 
-    def start_tx(self, file_path, filename, session_id, total_chunks, participants, rx_node):
+    def start_tx(
+        self,
+        file_path,
+        filename,
+        session_id,
+        total_chunks,
+        participants,
+        rx_node,
+        initiated_by=None,
+        file_bytes=0,
+    ):
         with self.lock:
             self.logs.clear()
             self.status = "running"
             self.phase = "STARTING"
             self.progress = 2
             self.filename = filename
+            self.file_bytes = int(file_bytes or 0)
             self.session_id = session_id
             self.total_chunks = total_chunks
             self.acks = 0
             self.total_acks = len(participants)
             self.active_participants = list(participants)
             self.rx_node = rx_node
+            self.initiated_by = (
+                {
+                    "id": initiated_by["id"],
+                    "username": initiated_by["username"],
+                    "role": initiated_by["role"],
+                }
+                if initiated_by
+                else None
+            )
+            self.target_receiver = (
+                {
+                    "id": int(rx_node["id"]),
+                    "label": rx_node.get("label", f"Receiver {rx_node['id']}"),
+                }
+                if rx_node
+                else None
+            )
+            self.started_at = time.time()
+            self.completed_at = None
+            self.error_message = None
 
             cmd = [
                 sys.executable,
@@ -252,6 +303,7 @@ class BroadcastOrchestrator:
             if self.status == "running":
                 self.status = "idle"
                 self.phase = "STOPPED"
+                self.completed_at = time.time()
             participants = list(self.active_participants) or list(self.nodes_cfg.get("nodes", []))
 
         for node in participants:
@@ -456,12 +508,7 @@ def admin_portal():
 @app.get("/source")
 @role_required("source")
 def source_portal():
-    return _stage1_placeholder(
-        "Source Portal (Stage 1 Auth Verified)",
-        current_user(),
-        "Authentication and role-based access control are active. "
-        "The dedicated Source upload and broadcast dashboard will be built in Stage 4.",
-    )
+    return render_template("source_portal.html", current_user=current_user())
 
 
 @app.get("/receiver")
@@ -662,76 +709,140 @@ def api_preview():
     return jsonify(preview_schedule(cfg, file_bytes=file_bytes)), 200
 
 
-@app.post("/api/broadcast")
-@role_required("admin")
-def api_broadcast():
+_CHANNEL_TO_BAND = {ch: band for band, ch in BAND_CHANNELS.items()}
+RFC5053_MAX_K = 8192
+
+
+def _load_admin_runtime_config():
+    """Load the active Admin-configured nested LoRa/D2D config (never client-supplied)."""
+    cfg = copy.deepcopy(BASE_CONFIG)
+    if os.path.exists(RUNTIME_CONFIG_PATH):
+        try:
+            with open(RUNTIME_CONFIG_PATH, "r", encoding="utf-8") as f:
+                saved = json.load(f)
+            if isinstance(saved, dict):
+                for section in ("protocol", "radio", "airtime_model", "energy", "sim"):
+                    if isinstance(saved.get(section), dict):
+                        cfg[section].update(saved[section])
+        except Exception:
+            pass
+    cfg["radio"]["driver"] = ORCH.nodes_cfg.get("driver", cfg["radio"].get("driver", "sim"))
+    return cfg
+
+
+def _summarize_radio_profile(cfg):
+    """Build a safe read-only summary of Admin's active LoRa/D2D configuration."""
+    p = cfg["protocol"]
+    r = cfg["radio"]
+    b = int(p["fragment_bytes_b"])
+    nu = max(1, int(p.get("batches_nu", 1)))
+    dl_rate = r["sf_to_air_rate"].get(str(p["L"]), "4.8k")
+    d2d_rate = r["sf_to_air_rate"].get(str(p["SF_D2D"]), "1.2k")
+    channel = int(r.get("channel", 16))
+    return {
+        "driver": r.get("driver", "sim"),
+        "freq_band": _CHANNEL_TO_BAND.get(channel, f"CH{channel}"),
+        "tx_power_dbm": int(r.get("tx_power_dbm", 22)),
+        "dl_rate": dl_rate,
+        "d2d_rate": d2d_rate,
+        "duty_cycle_percent": float(p.get("duty_cycle_percent", 1.0)),
+        "fragment_bytes_b": b,
+        "batches_nu": nu,
+        "mode": p.get("mode", "d2d"),
+        "max_file_bytes": RFC5053_MAX_K * b * nu,
+    }
+
+
+def _select_receiver(all_nodes, receiver_id_raw=None, *, require_explicit=False):
+    """Validate and return the target receiver node from nodes.json."""
+    enabled_receivers = [
+        n for n in all_nodes if n["role"] == "receiver" and bool(n.get("enabled", True))
+    ]
+    if receiver_id_raw is not None and str(receiver_id_raw).strip() != "":
+        try:
+            target_id = int(str(receiver_id_raw).strip())
+        except (TypeError, ValueError):
+            return None, "Invalid receiver_id."
+        for node in enabled_receivers:
+            if int(node["id"]) == target_id:
+                return node, None
+        return None, "Selected receiver is invalid or disabled."
+
+    if require_explicit:
+        return None, "Destination receiver_id is required."
+
+    if enabled_receivers:
+        return enabled_receivers[0], None
+    all_receivers = [n for n in all_nodes if n["role"] == "receiver"]
+    if all_receivers:
+        return all_receivers[0], None
+    return None, "No receiver node configured in nodes.json"
+
+
+def _launch_broadcast(
+    uploaded,
+    runtime_cfg,
+    participants,
+    rx_node,
+    *,
+    drop_dl=0.0,
+    drop_d2d=0.0,
+    initiated_by=None,
+    expose_node_addr=True,
+):
+    """Shared broadcast orchestration used by both Admin and Source portals."""
     if ORCH.is_running():
         return jsonify({"error": "Broadcast already in progress"}), 409
 
-    if "file" not in request.files:
-        return jsonify({"error": "Missing payload file"}), 400
-    uploaded = request.files["file"]
     if not uploaded or not uploaded.filename:
         return jsonify({"error": "Empty filename"}), 400
 
     safe_name = secure_filename(uploaded.filename) or "payload.bin"
     upload_path = os.path.join(UPLOADS_DIR, safe_name)
     uploaded.save(upload_path)
+
+    def _cleanup_upload():
+        try:
+            if os.path.exists(upload_path):
+                os.remove(upload_path)
+        except OSError:
+            pass
+
     file_size = os.path.getsize(upload_path)
+    if file_size <= 0:
+        _cleanup_upload()
+        return jsonify({"error": "Uploaded file is empty."}), 400
 
-    form = request.form
-    try:
-        selected_ids = json.loads(form.get("nodes", "[]"))
-        selected_id_set = {int(x) for x in selected_ids}
-    except Exception:
-        selected_id_set = set()
+    p = runtime_cfg["protocol"]
+    b = int(p["fragment_bytes_b"])
+    nu = max(1, int(p.get("batches_nu", 1)))
+    k_total = max(math.ceil(file_size / b), 1)
+    max_batch_k = (k_total + nu - 1) // nu
+    if max_batch_k > RFC5053_MAX_K:
+        _cleanup_upload()
+        max_bytes = RFC5053_MAX_K * b * nu
+        return jsonify({
+            "error": (
+                f"File size ({file_size} bytes) exceeds RFC 5053 limit of {RFC5053_MAX_K} symbols/batch "
+                f"(maximum {max_bytes} bytes for fragment size {b} B and {nu} batch(es))."
+            )
+        }), 400
 
-    driver = form.get("driver") or ORCH.nodes_cfg.get("driver", "sim")
-    mode = form.get("mode", "d2d")
-    if mode not in ("d2d", "ack"):
-        mode = "d2d"
-
-    all_nodes = ORCH.nodes_cfg.get("nodes", [])
-    relays = [n for n in all_nodes if n["role"] == "relay" and int(n["id"]) in selected_id_set]
-    receivers = [n for n in all_nodes if n["role"] == "receiver"]
-    if not receivers:
-        return jsonify({"error": "No receiver node configured in nodes.json"}), 400
-    rx_node = receivers[0]
-
-    # If no relays selected and mode wasn't forced, allow direct TX-RX cleanly
-    participants = relays + [rx_node]
-    n_ed = len(participants)
-    if len(relays) == 0 and form.get("mode") is None:
-        mode = "ack"
-
-    params = {
-        "duty_cycle": form.get("duty_cycle", 10),
-        "freq_band": form.get("freq_band", "IN865"),
-        "tx_power": form.get("tx_power", 22),
-        "air_rate": form.get("air_rate", 4.8),
-        "chunk_size": form.get("chunk_size", 50),
-        "n_ed": n_ed,
-        "mode": mode,
-        "driver": driver,
-        "sf_d2d": form.get("sf_d2d", 10),
-        "initial_sf": form.get("initial_sf", 7),
-    }
-    runtime_cfg = build_runtime_config(params)
+    mode = p.get("mode", "d2d")
+    driver = runtime_cfg["radio"].get("driver", "sim")
     sched_info = preview_schedule(runtime_cfg, file_bytes=file_size)
 
     if mode == "d2d" and sched_info["d2d_slots_S"] < 1:
+        _cleanup_upload()
         return jsonify({
             "error": (
-                f"Duty cycle ({params['duty_cycle']}%) leaves S_D2D = 0 slots at {sched_info['dl_rate']}. "
+                f"Duty cycle ({p['duty_cycle_percent']}%) leaves S_D2D = 0 slots at {sched_info['dl_rate']}. "
                 "Lower the duty cycle or increase the air rate for D2D cooperation."
             )
         }), 400
 
     with open(RUNTIME_CONFIG_PATH, "w", encoding="utf-8") as f:
         json.dump(runtime_cfg, f, indent=2)
-
-    drop_dl = float(form.get("drop_dl", 0.0) or 0.0)
-    drop_d2d = float(form.get("drop_d2d", 0.0) or 0.0)
 
     # Sync configuration and launch listeners on all participating nodes BEFORE source starts
     synced_nodes = []
@@ -757,16 +868,29 @@ def api_broadcast():
                     requests.post(_node_url(started, "/stop"), timeout=1.0)
                 except Exception:
                     pass
-            return jsonify({
-                "error": f"Failed to sync {node.get('label', node['role'])} ({node['host']}:{node['port']}): {exc}"
-            }), 503
+            _cleanup_upload()
+            label = node.get("label", node["role"])
+            if expose_node_addr:
+                msg = f"Failed to sync {label} ({node['host']}:{node['port']}): {exc}"
+            else:
+                msg = f"Destination/relay node '{label}' is currently unreachable."
+            return jsonify({"error": msg}), 503
 
     # Brief pause so relay/receiver enter wait_setup() before source transmits SETUP
     time.sleep(0.45)
 
     session_id = random.randrange(256)
-    total_chunks = max(math.ceil(max(file_size, 1) / runtime_cfg["protocol"]["fragment_bytes_b"]), 4)
-    ORCH.start_tx(upload_path, safe_name, session_id, total_chunks, participants, rx_node)
+    total_chunks = max(math.ceil(max(file_size, 1) / b), 4)
+    ORCH.start_tx(
+        upload_path,
+        safe_name,
+        session_id,
+        total_chunks,
+        participants,
+        rx_node,
+        initiated_by=initiated_by,
+        file_bytes=file_size,
+    )
 
     return jsonify({
         "status": "started",
@@ -774,11 +898,223 @@ def api_broadcast():
         "file_bytes": file_size,
         "total_chunks": total_chunks,
         "session_id": session_id,
+        "n_ed": len(participants),
+        "mode": mode,
+        "driver": driver,
+        "target_receiver": {
+            "id": int(rx_node["id"]),
+            "label": rx_node.get("label", f"Receiver {rx_node['id']}"),
+        },
+        "schedule": sched_info,
+    }), 202
+
+
+@app.post("/api/broadcast")
+@role_required("admin")
+def api_broadcast():
+    if ORCH.is_running():
+        return jsonify({"error": "Broadcast already in progress"}), 409
+
+    if "file" not in request.files:
+        return jsonify({"error": "Missing payload file"}), 400
+    uploaded = request.files["file"]
+
+    form = request.form
+    try:
+        selected_ids = json.loads(form.get("nodes", "[]"))
+        selected_id_set = {int(x) for x in selected_ids}
+    except Exception:
+        selected_id_set = set()
+
+    driver = form.get("driver") or ORCH.nodes_cfg.get("driver", "sim")
+    mode = form.get("mode", "d2d")
+    if mode not in ("d2d", "ack"):
+        mode = "d2d"
+
+    all_nodes = ORCH.nodes_cfg.get("nodes", [])
+    relays = [n for n in all_nodes if n["role"] == "relay" and int(n["id"]) in selected_id_set]
+    rx_node, rx_err = _select_receiver(all_nodes, form.get("receiver_id"), require_explicit=False)
+    if rx_err:
+        return jsonify({"error": rx_err}), 400
+
+    # If no relays selected and mode wasn't forced, allow direct TX-RX cleanly
+    participants = relays + [rx_node]
+    n_ed = len(participants)
+    if len(relays) == 0 and form.get("mode") is None:
+        mode = "ack"
+
+    params = {
+        "duty_cycle": form.get("duty_cycle", 10),
+        "freq_band": form.get("freq_band", "IN865"),
+        "tx_power": form.get("tx_power", 22),
+        "air_rate": form.get("air_rate", 4.8),
+        "chunk_size": form.get("chunk_size", 50),
         "n_ed": n_ed,
         "mode": mode,
         "driver": driver,
-        "schedule": sched_info,
-    }), 202
+        "sf_d2d": form.get("sf_d2d", 10),
+        "initial_sf": form.get("initial_sf", 7),
+    }
+    runtime_cfg = build_runtime_config(params)
+    drop_dl = float(form.get("drop_dl", 0.0) or 0.0)
+    drop_d2d = float(form.get("drop_d2d", 0.0) or 0.0)
+
+    return _launch_broadcast(
+        uploaded,
+        runtime_cfg,
+        participants,
+        rx_node,
+        drop_dl=drop_dl,
+        drop_d2d=drop_d2d,
+        initiated_by=current_user(),
+        expose_node_addr=True,
+    )
+
+
+@app.get("/api/source/receivers")
+@role_required("source")
+def api_source_receivers():
+    cfg = ORCH.nodes_cfg
+    driver = cfg.get("driver", "sim")
+    tx_ready, tx_err = _probe_tx_ready(driver)
+    all_nodes = cfg.get("nodes", [])
+    enabled_relays = [n for n in all_nodes if n["role"] == "relay" and bool(n.get("enabled", True))]
+    enabled_receivers = [n for n in all_nodes if n["role"] == "receiver" and bool(n.get("enabled", True))]
+
+    receivers = []
+    for node in enabled_receivers:
+        entry = {
+            "id": int(node["id"]),
+            "label": node.get("label", f"Receiver {node['id']}"),
+            "online": False,
+            "lora_ready": False,
+            "busy": False,
+        }
+        try:
+            resp = requests.get(_node_url(node, "/ping"), params={"driver": driver}, timeout=1.5)
+            if resp.status_code == 200:
+                data = resp.json()
+                entry["online"] = bool(data.get("online", True))
+                entry["lora_ready"] = bool(data.get("lora_ready", False))
+                entry["busy"] = bool(data.get("busy", False))
+                if data.get("error"):
+                    entry["error"] = data["error"]
+            else:
+                entry["error"] = f"HTTP {resp.status_code}"
+        except requests.RequestException:
+            entry["error"] = "Unreachable"
+        receivers.append(entry)
+
+    admin_cfg = _load_admin_runtime_config()
+    payload = {
+        "driver": driver,
+        "tx_ready": tx_ready,
+        "tx_busy": ORCH.is_running(),
+        "active_relays_count": len(enabled_relays),
+        "radio_profile": _summarize_radio_profile(admin_cfg),
+        "receivers": receivers,
+    }
+    if tx_err:
+        payload["tx_error"] = tx_err
+    return jsonify(payload), 200
+
+
+@app.post("/api/source/broadcast")
+@role_required("source")
+def api_source_broadcast():
+    if ORCH.is_running():
+        return jsonify({"error": "Broadcast already in progress"}), 409
+
+    if "file" not in request.files:
+        return jsonify({"error": "Missing payload file"}), 400
+    uploaded = request.files["file"]
+
+    all_nodes = ORCH.nodes_cfg.get("nodes", [])
+    rx_node, rx_err = _select_receiver(all_nodes, request.form.get("receiver_id"), require_explicit=True)
+    if rx_err:
+        return jsonify({"error": rx_err}), 400
+
+    # Strictly inherit Admin-configured settings & enabled relays; ignore all client overrides.
+    enabled_relays = [n for n in all_nodes if n["role"] == "relay" and bool(n.get("enabled", True))]
+    participants = enabled_relays + [rx_node]
+
+    runtime_cfg = _load_admin_runtime_config()
+    runtime_cfg["protocol"]["N_ED"] = len(participants)
+    if len(enabled_relays) == 0 and runtime_cfg["protocol"].get("mode") == "d2d":
+        runtime_cfg["protocol"]["mode"] = "ack"
+
+    return _launch_broadcast(
+        uploaded,
+        runtime_cfg,
+        participants,
+        rx_node,
+        drop_dl=0.0,
+        drop_d2d=0.0,
+        initiated_by=current_user(),
+        expose_node_addr=False,
+    )
+
+
+@app.get("/api/source/status")
+@role_required("source")
+def api_source_status():
+    user = current_user()
+    running = ORCH.is_running()
+    with ORCH.lock:
+        owner = ORCH.initiated_by
+        is_owner = owner is not None and owner.get("id") == user["id"]
+        if not is_owner:
+            if running:
+                return jsonify({
+                    "status": "busy",
+                    "phase": "BUSY",
+                    "progress": 0,
+                    "busy_by_other": True,
+                    "is_own_broadcast": False,
+                    "can_stop": False,
+                }), 200
+            return jsonify({
+                "status": "idle",
+                "phase": "IDLE",
+                "progress": 0,
+                "busy_by_other": False,
+                "is_own_broadcast": False,
+                "can_stop": False,
+            }), 200
+
+        return jsonify({
+            "status": ORCH.status,
+            "phase": ORCH.phase,
+            "progress": ORCH.progress,
+            "filename": ORCH.filename,
+            "file_bytes": ORCH.file_bytes,
+            "session_id": ORCH.session_id,
+            "acks": ORCH.acks,
+            "total_acks": ORCH.total_acks,
+            "target_receiver": ORCH.target_receiver,
+            "initiated_by": owner.get("username"),
+            "started_at": ORCH.started_at,
+            "completed_at": ORCH.completed_at,
+            "error_message": ORCH.error_message,
+            "busy_by_other": False,
+            "is_own_broadcast": True,
+            "can_stop": running,
+        }), 200
+
+
+@app.post("/api/source/stop")
+@role_required("source")
+def api_source_stop():
+    user = current_user()
+    if not ORCH.is_running():
+        return jsonify({"status": "idle", "message": "No active broadcast to stop."}), 200
+    with ORCH.lock:
+        owner = ORCH.initiated_by
+        is_owner = owner is not None and owner.get("id") == user["id"]
+    if not is_owner:
+        return jsonify({"error": "Forbidden: you can only stop a broadcast that you started."}), 403
+    ORCH.stop_all_sessions()
+    return jsonify({"status": "stopped"}), 200
 
 
 @app.get("/api/logs")

@@ -391,8 +391,11 @@ class TestRBAC(AuthTestBase):
             c = self.logged_in(user, pw)
             tok = _token(c, own)
             self.assertTrue(tok)
-            admin_only = [r for r in self.protected_rules()
-                          if r.endpoint not in ("source_portal", "receiver_portal", "api_me")]
+            admin_only = [
+                r for r in self.protected_rules()
+                if r.endpoint not in ("source_portal", "receiver_portal", "api_me")
+                and not r.rule.startswith("/api/source/")
+            ]
             self.assertGreater(len(admin_only), 8)
             for rule in admin_only:
                 for method in rule.methods - {"HEAD", "OPTIONS"}:
