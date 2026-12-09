@@ -1204,6 +1204,10 @@ def _proxy_receiver_download(rx_node, *, expose_node_addr=True):
         return jsonify({"error": "Receiver node is currently unreachable."}), 502
 
     if upstream.status_code != 200:
+        if upstream.status_code == 409:
+            return jsonify({"error": "Received file failed SHA-256 verification and cannot be downloaded."}), 409
+        if upstream.status_code >= 500:
+            return jsonify({"error": "Receiver node returned an error while downloading the file."}), 502
         return jsonify({"error": "No completed file available on Receiver"}), upstream.status_code
 
     headers = {}

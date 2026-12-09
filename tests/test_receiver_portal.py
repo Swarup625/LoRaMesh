@@ -461,6 +461,279 @@ class ReceiverPortalBackendTestCase(unittest.TestCase):
         self.assertGreater(len(js_ids), 15)
         self.assertEqual(sorted(js_ids - set(counts.keys())), [])
 
+    # 10. Stage 5.3 End-to-End Receiver Lifecycle, Session Expiry & Logout
+    @patch("app.requests.get")
+    def test_end_to_end_receiver_lifecycle_session_expiry_and_logout(self, mock_get):
+        c = self.flask_app.test_client()
+
+        # Workflow 1: Login as receiver -> redirect to /receiver -> render portal
+        login_tok = _extract_token(c, "/login")
+        r_login = c.post(
+            "/login",
+            data={"username": "receiver_s5", "password": "ReceiverSecret123", "csrf_token": login_tok},
+        )
+        self.assertEqual(r_login.status_code, 302)
+        self.assertEqual(r_login.headers["Location"], "/receiver")
+        self.assertEqual(c.get("/receiver").status_code, 200)
+
+        # Workflow 2, 3, 4: Poll listening -> receiving (SETUP + superslot) -> complete (DECODED + D2D/ACK + SHA OK)
+        mock_get.side_effect = [
+            # Step A: Listening (idle/waiting for SETUP) on Receiver Beta (id=4)
+            _FakeResponse(200, {"online": True, "lora_ready": True, "busy": True}),
+            _FakeResponse(200, {"status": "running", "file_ready": False, "sha_ok": None, "logs": []}),
+            # Step B: Receiving SETUP + superslot progress
+            _FakeResponse(200, {"online": True, "lora_ready": True, "busy": True}),
+            _FakeResponse(
+                200,
+                {
+                    "status": "running",
+                    "file_ready": False,
+                    "sha_ok": None,
+                    "logs": [
+                        "[15:00:01 receiver ED1] SETUP: session 88, 3072 bytes, session starts in 2.0 s",
+                        "[15:00:10 receiver ED1] superslot 30: symbols [31] / K [62], D2D heard 9",
+                    ],
+                },
+            ),
+            # Step C: Complete with DECODED, D2D/ACK, SHA-256 OK
+            _FakeResponse(200, {"online": True, "lora_ready": True, "busy": False}),
+            _FakeResponse(
+                200,
+                {
+                    "status": "complete",
+                    "file_ready": True,
+                    "sha_ok": True,
+                    "original_filename": "ota_v5.bin",
+                    "file_size": 3072,
+                    "file_mtime": 1700005555.0,
+                    "logs": [
+                        "[15:00:01 receiver ED1] SETUP: session 88, 3072 bytes, session starts in 2.0 s",
+                        "[15:00:10 receiver ED1] superslot 30: symbols [31] / K [62], D2D heard 9",
+                        "[15:00:20 receiver ED1] batch 0 DECODED at t=19.1 s (superslot 64) from 63 symbols; beta=1 eta=0.5 -> N_D2D=10",
+                        "[15:00:20 receiver ED1] update written to /pi/received/update_session88_receiver.bin, SHA-256 check OK",
+                        "[15:00:21 receiver ED1] sent D2D n=65 superslot 0/3 batch 0 esi 10000",
+                        "[15:00:22 receiver ED1] sent ACK n=66 superslot 1/3 batch 0 esi 10001",
+                    ],
+                },
+            ),
+            # Step D: /api/receiver/files metadata check
+            _FakeResponse(
+                200,
+                {
+                    "status": "complete",
+                    "file_ready": True,
+                    "sha_ok": True,
+                    "original_filename": "ota_v5.bin",
+                    "file_size": 3072,
+                    "file_mtime": 1700005555.0,
+                    "logs": ["[15:00:01 receiver ED1] SETUP: session 88, 3072 bytes, session starts in 2.0 s"],
+                },
+            ),
+            # Step E: /api/receiver/download (logs verification + streamed file)
+            _FakeResponse(200, {"status": "complete", "file_ready": True, "sha_ok": True, "logs": []}),
+            _FakeResponse(
+                200,
+                content=b"STAGE5_VERIFIED_OTA_PAYLOAD",
+                headers={
+                    "Content-Type": "application/octet-stream",
+                    "Content-Disposition": 'attachment; filename="ota_v5.bin"',
+                },
+            ),
+        ]
+
+        st_a = c.get("/api/receiver/status?receiver_id=4").json
+        self.assertEqual(st_a["status"], "listening")
+        self.assertTrue(st_a["online"])
+        self.assertTrue(st_a["lora_ready"])
+
+        st_b = c.get("/api/receiver/status?receiver_id=4").json
+        self.assertEqual(st_b["status"], "receiving")
+        self.assertEqual(st_b["session_id"], 88)
+        self.assertEqual(st_b["current_superslot"], 30)
+        self.assertEqual(st_b["symbols_received"], 31)
+        self.assertEqual(st_b["symbols_total_k"], 62)
+        self.assertEqual(st_b["progress_pct"], 50)
+
+        st_c = c.get("/api/receiver/status?receiver_id=4").json
+        self.assertEqual(st_c["status"], "complete")
+        self.assertEqual(st_c["current_superslot"], 64)
+        self.assertEqual(st_c["decoded_batches"], 1)
+        self.assertEqual(st_c["d2d_sent"], 1)
+        self.assertEqual(st_c["acks_sent"], 1)
+        self.assertEqual(st_c["sha256_status"], "OK")
+        self.assertEqual(st_c["progress_pct"], 100)
+
+        # Workflow 5 & 8: File metadata + verified download with exact filename
+        f_resp = c.get("/api/receiver/files?receiver_id=4")
+        self.assertEqual(f_resp.status_code, 200)
+        f0 = f_resp.json["files"][0]
+        self.assertEqual(f0["filename"], "ota_v5.bin")
+        self.assertEqual(f0["file_bytes"], 3072)
+        self.assertEqual(f0["received_at"], 1700005555.0)
+        self.assertEqual(f0["sha256_status"], "OK")
+
+        dl_resp = c.get("/api/receiver/download?receiver_id=4")
+        self.assertEqual(dl_resp.status_code, 200)
+        self.assertEqual(dl_resp.data, b"STAGE5_VERIFIED_OTA_PAYLOAD")
+        self.assertIn('filename="ota_v5.bin"', dl_resp.headers.get("Content-Disposition", ""))
+
+        # Workflow 9 & 10: Logout invalidates session -> APIs return 401 and /receiver redirects to /login
+        rx_tok = _extract_token(c, "/receiver")
+        r_out = c.post("/logout", data={"csrf_token": rx_tok})
+        self.assertEqual(r_out.status_code, 302)
+        self.assertIn("/login", r_out.headers["Location"])
+        self.assertEqual(c.get("/api/receiver/status").status_code, 401)
+        self.assertEqual(c.get("/api/receiver/files").status_code, 401)
+        self.assertEqual(c.get("/api/receiver/download").status_code, 401)
+        self.assertEqual(c.get("/receiver").status_code, 302)
+
+    # 11. Dedicated SHA-256 failure verification across status, files, download & agent
+    @patch("app.requests.get")
+    def test_sha256_failure_blocks_download_and_reports_failed_status(self, mock_get):
+        failed_logs_payload = {
+            "status": "complete",
+            "file_ready": True,
+            "sha_ok": False,
+            "original_filename": "corrupt.bin",
+            "file_size": 1024,
+            "file_mtime": 1700009999.0,
+            "logs": [
+                "[15:10:01 receiver ED1] SETUP: session 33, 1024 bytes, session starts in 2.0 s",
+                "[15:10:15 receiver ED1] update written to /tmp/update_session33_receiver.bin, SHA-256 check FAILED",
+            ],
+        }
+        mock_get.side_effect = [
+            _FakeResponse(200, {"online": True, "lora_ready": True, "busy": False}),
+            _FakeResponse(200, failed_logs_payload),
+            _FakeResponse(200, failed_logs_payload),
+            _FakeResponse(200, failed_logs_payload),
+        ]
+        c = self._login("receiver_s5", "ReceiverSecret123")
+        st = c.get("/api/receiver/status?receiver_id=2").json
+        self.assertEqual(st["sha256_status"], "FAILED")
+        self.assertFalse(st["sha_ok"])
+
+        files = c.get("/api/receiver/files?receiver_id=2").json["files"]
+        self.assertEqual(len(files), 1)
+        self.assertEqual(files[0]["sha256_status"], "FAILED")
+
+        dl = c.get("/api/receiver/download?receiver_id=2")
+        self.assertEqual(dl.status_code, 409)
+        self.assertIn("SHA-256", dl.json["error"])
+
+        # Also verify node_agent.py /received_file blocks SHA-256-failed file directly even when file exists on disk
+        work_dir = os.path.join(self.tmpdir.name, "agent_sha_fail")
+        os.makedirs(work_dir, exist_ok=True)
+        with open(os.path.join(work_dir, "update_session33_receiver.bin"), "wb") as f:
+            f.write(b"CORRUPTED_BYTES")
+        old_state = node_agent.STATE
+        try:
+            node_agent.STATE = node_agent.NodeAgentState(
+                "receiver", 2, os.path.join(self.tmpdir.name, "receiver_pi.py"), work_dir
+            )
+            node_agent.STATE.sha_ok = False
+            ac = node_agent.app.test_client()
+            r_agent = ac.get("/received_file")
+            self.assertEqual(r_agent.status_code, 409)
+            self.assertIn("SHA-256", r_agent.json["error"])
+        finally:
+            node_agent.STATE = old_state
+
+    # 12. Dedicated offline receiver test across all three endpoints
+    @patch("app.requests.get")
+    def test_offline_receiver_handled_gracefully_across_all_endpoints(self, mock_get):
+        mock_get.side_effect = requests.ConnectionError("Failed connecting to 10.0.1.20:5003")
+        c = self._login("receiver_s5", "ReceiverSecret123")
+
+        r_st = c.get("/api/receiver/status?receiver_id=2")
+        self.assertEqual(r_st.status_code, 200)
+        self.assertFalse(r_st.json["online"])
+        self.assertEqual(r_st.json["status"], "offline")
+        self.assertNotIn("10.0.1.20", str(r_st.json))
+        self.assertNotIn("5003", str(r_st.json))
+
+        r_fl = c.get("/api/receiver/files?receiver_id=2")
+        self.assertEqual(r_fl.status_code, 502)
+        self.assertNotIn("10.0.1.20", str(r_fl.json))
+        self.assertNotIn("5003", str(r_fl.json))
+
+        r_dl = c.get("/api/receiver/download?receiver_id=2")
+        self.assertEqual(r_dl.status_code, 502)
+        self.assertNotIn("10.0.1.20", str(r_dl.json))
+        self.assertNotIn("5003", str(r_dl.json))
+
+    # 13. Dedicated missing file test
+    @patch("app.requests.get")
+    def test_missing_file_returns_empty_files_and_404_download(self, mock_get):
+        idle_logs = {"status": "idle", "file_ready": False, "sha_ok": None, "logs": []}
+        mock_get.return_value = _FakeResponse(200, idle_logs)
+        c = self._login("receiver_s5", "ReceiverSecret123")
+
+        r_fl = c.get("/api/receiver/files?receiver_id=2")
+        self.assertEqual(r_fl.status_code, 200)
+        self.assertEqual(r_fl.json["files"], [])
+
+        r_dl = c.get("/api/receiver/download?receiver_id=2")
+        self.assertEqual(r_dl.status_code, 404)
+
+    # 14. Dedicated session expiry & disabled receiver account revocation test
+    def test_session_expiry_and_disabled_account_revoke_receiver_access(self):
+        c = self._login("receiver_s5", "ReceiverSecret123")
+        self.assertEqual(c.get("/receiver").status_code, 200)
+
+        # Simulate expired/cleared session
+        with c.session_transaction() as sess:
+            sess.clear()
+        self.assertEqual(c.get("/receiver").status_code, 302)
+        self.assertEqual(c.get("/api/receiver/status").status_code, 401)
+        self.assertEqual(c.get("/api/receiver/files").status_code, 401)
+        self.assertEqual(c.get("/api/receiver/download").status_code, 401)
+
+        # Re-login, then disable account in DB -> immediate revocation across all endpoints
+        c2 = self._login("receiver_s5", "ReceiverSecret123")
+        rx_user = [u for u in auth.list_users(self.db) if u["username"] == "receiver_s5"][0]
+        auth.update_managed_user(rx_user["id"], is_active=False, db_path=self.db)
+        self.assertEqual(c2.get("/receiver").status_code, 302)
+        self.assertEqual(c2.get("/api/receiver/status").status_code, 401)
+        self.assertEqual(c2.get("/api/receiver/files").status_code, 401)
+        self.assertEqual(c2.get("/api/receiver/download").status_code, 401)
+
+    # 15. Dedicated upstream download errors test (500 on /logs or /received_file, 404/ConnectionError on /received_file)
+    @patch("app.requests.get")
+    def test_upstream_download_errors_handled_safely(self, mock_get):
+        c = self._login("receiver_s5", "ReceiverSecret123")
+
+        # Upstream /logs returns HTTP 500 -> 502
+        mock_get.side_effect = [_FakeResponse(500, {"error": "internal"})]
+        self.assertEqual(c.get("/api/receiver/download?receiver_id=2").status_code, 502)
+
+        # /logs says ready, but /received_file returns 500 -> 502 without IP/port leak
+        mock_get.side_effect = [
+            _FakeResponse(200, {"status": "complete", "file_ready": True, "sha_ok": True, "logs": []}),
+            _FakeResponse(500, {"error": "disk error on 10.0.1.20:5003"}),
+        ]
+        r_up500 = c.get("/api/receiver/download?receiver_id=2")
+        self.assertEqual(r_up500.status_code, 502)
+        self.assertNotIn("10.0.1.20", r_up500.json["error"])
+        self.assertNotIn("5003", r_up500.json["error"])
+
+        # /logs says ready, but /received_file returns 404 (file removed/rotated) -> 404
+        mock_get.side_effect = [
+            _FakeResponse(200, {"status": "complete", "file_ready": True, "sha_ok": True, "logs": []}),
+            _FakeResponse(404, {"error": "No completed file available"}),
+        ]
+        self.assertEqual(c.get("/api/receiver/download?receiver_id=2").status_code, 404)
+
+        # /logs says ready, but /received_file drops connection -> 502 without IP/port leak
+        mock_get.side_effect = [
+            _FakeResponse(200, {"status": "complete", "file_ready": True, "sha_ok": True, "logs": []}),
+            requests.ConnectionError("reset by peer 10.0.1.20:5003"),
+        ]
+        r502 = c.get("/api/receiver/download?receiver_id=2")
+        self.assertEqual(r502.status_code, 502)
+        self.assertNotIn("10.0.1.20", r502.json["error"])
+        self.assertNotIn("5003", r502.json["error"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
