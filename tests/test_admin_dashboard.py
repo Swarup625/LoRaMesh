@@ -176,7 +176,6 @@ class AdminDashboardIntegrationTestCase(unittest.TestCase):
         self.assertIn('id="lastPollLabel"', nodes_panel)
 
     def test_vertical_sidebar_navigation_in_real_and_demo_admin_modes(self):
-        # 1. Real Admin mode
         c_real = self._logged_in_admin()
         real_html = c_real.get("/admin").get_data(as_text=True)
         for needle in (
@@ -197,7 +196,6 @@ class AdminDashboardIntegrationTestCase(unittest.TestCase):
             self.assertIn(needle, real_html)
         self.assertNotIn('id="demoSessionBanner"', real_html)
 
-        # 2. Demo Admin mode (one-click demo login -> /admin)
         c_demo = self.flask_app.test_client()
         tok = _extract_token(c_demo, "/")
         r_login = c_demo.post("/demo/login/admin", data={"csrf_token": tok})

@@ -463,6 +463,13 @@ class SourcePortalBackendTestCase(unittest.TestCase):
             "/api/source/broadcast",
             "/api/source/status",
             "/api/source/stop",
+            "/api/source/config",
+            "/api/source/config/preview",
+            'id="sourceSidebar"',
+            'id="sidebarBackdrop"',
+            'id="sidebarCollapseBtn"',
+            'id="mobileMenuBtn"',
+            'id="mobileCloseBtn"',
             'id="receiverSelect"',
             'id="dropzone"',
             'id="fileInput"',
@@ -471,10 +478,31 @@ class SourcePortalBackendTestCase(unittest.TestCase):
             'id="phasePill"',
             'id="progressFill"',
             'id="resultCard"',
+            'id="srcFreqBand"',
+            'id="srcTxPower"',
+            'id="srcAirRate"',
+            'id="srcDutyCycle"',
+            'id="srcChunkSize"',
+            'id="srcProtocolMode"',
+            'id="srcSfD2d"',
+            'id="srcInitialSf"',
+            'id="saveSourceConfigBtn"',
         ):
             self.assertIn(needle, rendered)
 
-        # Must NEVER expose Admin APIs, editable radio controls, or internal node IPs
+        # Verify exact 6 sidebar sections and admin-shell sibling structure
+        nav_sections = re.findall(r'class="[^"]*\bnav-tab\b[^"]*"[^>]*data-section="([^"]+)"', rendered)
+        self.assertEqual(nav_sections, ["dashboard", "transfer", "receivers", "config", "status", "logs"])
+        for sec in nav_sections:
+            self.assertIn(f'id="panel-{sec}"', rendered)
+        self.assertTrue(
+            rendered.index('class="admin-shell"')
+            < rendered.index('id="sidebarBackdrop"')
+            < rendered.index('id="sourceSidebar"')
+            < rendered.index('class="admin-main"')
+        )
+
+        # Must NEVER expose Admin APIs, node editor modal, or internal node IPs
         for forbidden in (
             "/api/admin/users",
             "/api/nodes",
@@ -484,14 +512,6 @@ class SourcePortalBackendTestCase(unittest.TestCase):
             "/api/stop",
             "/api/preview",
             "/api/download",
-            'id="dutyCycle"',
-            'id="txPower"',
-            'id="freqBand"',
-            'id="airRate"',
-            'id="chunkSize"',
-            'id="protocolMode"',
-            'id="sfD2d"',
-            'id="dropDl"',
             'id="nodeModal"',
             "10.0.0.10",
             "10.0.0.20",
@@ -648,6 +668,97 @@ class SourcePortalBackendTestCase(unittest.TestCase):
         self.assertEqual(st["status"], "error")
         self.assertEqual(st["phase"], "ERROR")
         self.assertIn("exit code 1", st["error_message"])
+
+    @patch("app.subprocess.Popen")
+    @patch("app.requests.post")
+    def test_source_lora_config_edit_validate_persist_and_sync_on_broadcast(self, mock_post, mock_popen):
+        c, tok = self._login("source_one", "SourceSecret123", "/source")
+        headers = {"X-CSRFToken": tok}
+
+        # 1. GET /api/source/config returns current persisted settings
+        r_get = c.get("/api/source/config")
+        self.assertEqual(r_get.status_code, 200)
+        self.assertEqual(r_get.json["config"]["freq_band"], "EU868")
+        self.assertEqual(r_get.json["config"]["tx_power"], 17)
+
+        # 2. Validation rejects invalid parameters and invalid D2D duty cycle
+        bad_payloads = [
+            {"freq_band": "MARS999"},
+            {"tx_power": 99},
+            {"air_rate": "999"},
+            {"duty_cycle": 0.1},
+            {"chunk_size": 5},
+            {"mode": "invalid"},
+            {"sf_d2d": 15},
+            {"initial_sf": 5},
+            {"mode": "d2d", "duty_cycle": 100.0, "air_rate": "0.3"},
+        ]
+        for bad in bad_payloads:
+            r_bad = c.post("/api/source/config", json=bad, headers=headers)
+            self.assertEqual(r_bad.status_code, 400, bad)
+
+        # 3. Preview validates without mutating runtime_config.json
+        r_prev = c.post(
+            "/api/source/config/preview",
+            json={"freq_band": "IN865", "tx_power": 22, "air_rate": "9.6", "duty_cycle": 2.0, "chunk_size": 64, "mode": "d2d"},
+            headers=headers,
+        )
+        self.assertEqual(r_prev.status_code, 200)
+        self.assertEqual(r_prev.json["preview"]["dl_rate"], "9.6k")
+        with open(self.runtime_cfg_path, "r", encoding="utf-8") as f:
+            still_old = json.load(f)
+        self.assertEqual(still_old["radio"]["channel"], 18)  # still EU868
+
+        # 4. Save persists to runtime_config.json while keeping Admin-owned driver locked to 'sim'
+        r_save = c.post(
+            "/api/source/config",
+            json={
+                "freq_band": "IN865",
+                "tx_power": 22,
+                "air_rate": "9.6",
+                "duty_cycle": 2.0,
+                "chunk_size": 64,
+                "mode": "d2d",
+                "sf_d2d": 9,
+                "initial_sf": 7,
+                "driver": "e22",  # must be ignored; driver stays 'sim'
+            },
+            headers=headers,
+        )
+        self.assertEqual(r_save.status_code, 200)
+        self.assertEqual(r_save.json["status"], "saved")
+        self.assertEqual(r_save.json["config"]["driver"], "sim")
+        self.assertEqual(r_save.json["config"]["freq_band"], "IN865")
+        self.assertEqual(r_save.json["config"]["chunk_size"], 64)
+
+        # 5. Starting a broadcast syncs the exact saved runtime_config to Relay + Receiver
+        mock_post.return_value = _FakeResponse(200, {"status": "configured"})
+        mock_popen.return_value = _FakeProc(running=True)
+        r_bc = c.post(
+            "/api/source/broadcast",
+            data={"file": (io.BytesIO(b"Z" * 256), "synced.bin"), "receiver_id": "2"},
+            headers=headers,
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(r_bc.status_code, 202)
+        self.assertEqual(mock_post.call_count, 2)  # 1 relay + 1 receiver
+        cfgs_sent = [call.kwargs["json"]["config"] for call in mock_post.call_args_list]
+        self.assertEqual(cfgs_sent[0], cfgs_sent[1])  # identical config -> identical Schedule.digest()
+        self.assertEqual(cfgs_sent[0]["radio"]["channel"], 16)  # IN865
+        self.assertEqual(cfgs_sent[0]["protocol"]["fragment_bytes_b"], 64)
+        self.assertEqual(cfgs_sent[0]["protocol"]["SF_D2D"], 9)
+
+        # 6. Saving config while broadcast is running -> 409
+        r_busy = c.post("/api/source/config", json={"duty_cycle": 3.0}, headers=headers)
+        self.assertEqual(r_busy.status_code, 409)
+
+        # 7. RBAC: Admin, Receiver, and Anonymous cannot access /api/source/config
+        c_adm, tok_adm = self._login("admin_s4", "AdminSecret123", "/admin")
+        self.assertEqual(c_adm.get("/api/source/config").status_code, 403)
+        self.assertEqual(c_adm.post("/api/source/config", json={}, headers={"X-CSRFToken": tok_adm}).status_code, 403)
+        c_rx, _ = self._login("receiver_one", "ReceiverSecret123", "/receiver")
+        self.assertEqual(c_rx.get("/api/source/config").status_code, 403)
+        self.assertEqual(self.flask_app.test_client().get("/api/source/config").status_code, 401)
 
 
 if __name__ == "__main__":

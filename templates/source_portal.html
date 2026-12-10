@@ -36,12 +36,282 @@
       min-height: 100vh;
     }
 
+    .admin-shell {
+      display: flex;
+      min-height: 100vh;
+      align-items: stretch;
+    }
+
+    .sidebar {
+      width: 252px;
+      flex-shrink: 0;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      background: #0e1628;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px 12px;
+      overflow-y: auto;
+      transition: width 0.2s ease, transform 0.22s ease;
+      z-index: 40;
+    }
+
+    .sidebar.collapsed {
+      width: 74px;
+    }
+
+    .sidebar-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 4px 6px 14px;
+      border-bottom: 1px solid rgba(37, 54, 89, 0.7);
+      margin-bottom: 12px;
+    }
+
+    .sidebar-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(99, 102, 241, 0.25));
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .brand-name {
+      font-size: 0.98rem;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .brand-sub {
+      font-size: 0.7rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .sidebar-toggle-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: 0.15s ease;
+    }
+
+    .sidebar-toggle-btn:hover {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .sidebar.collapsed .brand-text,
+    .sidebar.collapsed .nav-group-label,
+    .sidebar.collapsed .nav-label,
+    .sidebar.collapsed .sidebar-footer-text {
+      display: none;
+    }
+
+    .sidebar.collapsed .sidebar-header {
+      flex-direction: column;
+      padding: 4px 0 12px;
+    }
+
+    .sidebar.collapsed .sidebar-toggle-btn svg {
+      transform: rotate(180deg);
+    }
+
+    .dashboard-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      flex: 1;
+    }
+
+    .nav-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .nav-group-label {
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #64748b;
+      padding: 0 10px 4px;
+    }
+
+    .nav-tab {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      width: 100%;
+      text-align: left;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      padding: 9px 11px;
+      border-radius: 9px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .nav-tab svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .nav-tab:hover {
+      color: var(--text);
+      background: rgba(24, 36, 61, 0.85);
+    }
+
+    .nav-tab.active {
+      background: rgba(56, 189, 248, 0.13);
+      color: #f0f9ff;
+      border-color: rgba(56, 189, 248, 0.35);
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+
+    .nav-tab.active svg {
+      color: var(--accent);
+    }
+
+    .sidebar.collapsed .nav-tab {
+      justify-content: center;
+      padding: 10px 0;
+    }
+
+    .sidebar-footer {
+      border-top: 1px solid rgba(37, 54, 89, 0.7);
+      padding: 12px 8px 2px;
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 0.75rem;
+    }
+
+    .admin-main {
+      flex: 1;
+      min-width: 0;
+    }
+
     .container {
-      max-width: 1180px;
+      max-width: 1240px;
       margin: 0 auto;
       padding: 20px;
       display: grid;
       gap: 18px;
+    }
+
+    .mobile-menu-btn,
+    .mobile-close-btn {
+      display: none;
+    }
+
+    .sidebar-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 8, 18, 0.72);
+      z-index: 50;
+    }
+
+    .sidebar-backdrop.open {
+      display: block;
+    }
+
+    @media (max-width: 960px) {
+      .sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: 264px;
+        transform: translateX(-100%);
+        z-index: 60;
+        box-shadow: 12px 0 36px rgba(0, 0, 0, 0.55);
+      }
+
+      .sidebar.collapsed {
+        width: 264px;
+      }
+
+      .sidebar.collapsed .brand-text,
+      .sidebar.collapsed .nav-group-label,
+      .sidebar.collapsed .nav-label,
+      .sidebar.collapsed .sidebar-footer-text {
+        display: revert;
+      }
+
+      .sidebar.collapsed .sidebar-header {
+        flex-direction: row;
+        padding: 4px 6px 14px;
+      }
+
+      .sidebar.collapsed .nav-tab {
+        justify-content: flex-start;
+        padding: 9px 11px;
+      }
+
+      .sidebar.mobile-open {
+        transform: translateX(0);
+      }
+
+      .mobile-menu-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 7px 10px;
+      }
+
+      .mobile-close-btn {
+        display: inline-flex;
+      }
+
+      #sidebarCollapseBtn {
+        display: none;
+      }
     }
 
     header {
@@ -66,7 +336,7 @@
     .title-group p {
       margin: 3px 0 0;
       color: var(--muted);
-      font-size: 0.85rem;
+      font-size: 0.84rem;
     }
 
     .header-controls {
@@ -114,54 +384,58 @@
       background: currentColor;
     }
 
-    button.btn {
+    .btn {
       border: 1px solid var(--border);
       background: var(--surface-2);
       color: var(--text);
       padding: 8px 14px;
       border-radius: 8px;
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       font-weight: 600;
       cursor: pointer;
       transition: 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
     }
 
-    button.btn:hover:not(:disabled) {
+    .btn:hover:not(:disabled) {
       border-color: var(--accent);
     }
 
-    button.btn:disabled {
+    .btn:disabled {
       opacity: 0.45;
       cursor: not-allowed;
     }
 
-    button.btn-primary {
+    .btn-primary {
       background: linear-gradient(135deg, #0284c7, #4f46e5);
       border-color: transparent;
       color: #fff;
     }
 
-    button.btn-primary:hover:not(:disabled) {
+    .btn-primary:hover:not(:disabled) {
       filter: brightness(1.1);
     }
 
-    button.btn-danger {
+    .btn-danger {
       background: rgba(239, 68, 68, 0.15);
       border-color: rgba(239, 68, 68, 0.45);
       color: #fca5a5;
     }
 
-    .grid-2 {
-      display: grid;
-      grid-template-columns: 1.05fr 1fr;
-      gap: 18px;
-      align-items: start;
+    .btn-danger:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.25);
     }
 
-    @media (max-width: 920px) {
-      .grid-2 {
-        grid-template-columns: 1fr;
-      }
+    .dash-panel {
+      display: none;
+    }
+
+    .dash-panel.active {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
     }
 
     .card {
@@ -184,8 +458,43 @@
 
     .card-header h2 {
       margin: 0;
-      font-size: 1rem;
+      font-size: 1.02rem;
       font-weight: 700;
+    }
+
+    .overview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+    }
+
+    .stat-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .stat-label {
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .stat-value {
+      font-size: 1.2rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .stat-sub {
+      font-size: 0.79rem;
+      color: var(--muted);
     }
 
     .field {
@@ -196,11 +505,12 @@
 
     .field label {
       font-size: 0.78rem;
-      font-weight: 600;
       color: var(--muted);
+      font-weight: 600;
     }
 
-    .field select {
+    .field select,
+    .field input {
       width: 100%;
       background: var(--bg);
       color: var(--text);
@@ -210,32 +520,87 @@
       font-size: 0.88rem;
     }
 
-    .field select:focus {
+    .field select:focus,
+    .field input:focus {
       outline: none;
       border-color: var(--accent);
     }
 
-    .receivers-list {
+    .form-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+    }
+
+    .receivers-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
       gap: 10px;
     }
 
-    .rx-chip {
+    .rx-card {
       background: var(--surface-2);
       border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 10px 12px;
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      cursor: pointer;
+      transition: border-color 0.15s ease;
+    }
+
+    .rx-card:hover {
+      border-color: var(--accent);
+    }
+
+    .rx-card.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+
+    .rx-top {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 8px;
-      font-size: 0.82rem;
+      gap: 6px;
     }
 
-    .rx-chip.selected {
+    .rx-title {
+      font-weight: 700;
+      font-size: 0.88rem;
+    }
+
+    .rx-sub {
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 24px 16px;
+      text-align: center;
+      background: rgba(11, 17, 30, 0.55);
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+
+    .dropzone:hover,
+    .dropzone.drag {
       border-color: var(--accent);
       background: rgba(56, 189, 248, 0.08);
+    }
+
+    .dropzone input {
+      display: none;
+    }
+
+    .file-meta {
+      margin-top: 8px;
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      color: var(--accent);
     }
 
     .profile-bar {
@@ -245,34 +610,21 @@
       padding: 10px 12px;
       display: flex;
       flex-wrap: wrap;
-      gap: 12px;
-      font-size: 0.78rem;
+      gap: 14px;
       font-family: var(--mono);
+      font-size: 0.78rem;
       color: var(--muted);
     }
 
-    .profile-bar b {
-      color: var(--accent);
+    .profile-bar strong {
+      color: var(--text);
     }
 
-    .dropzone {
-      border: 2px dashed var(--border);
-      border-radius: 10px;
-      padding: 20px;
-      text-align: center;
-      background: rgba(11, 17, 30, 0.55);
-      cursor: pointer;
-      transition: 0.15s ease;
-    }
-
-    .dropzone:hover,
-    .dropzone.dragover {
-      border-color: var(--accent);
-      background: rgba(56, 189, 248, 0.06);
-    }
-
-    .dropzone input {
-      display: none;
+    .action-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
     }
 
     .alert-box {
@@ -280,116 +632,123 @@
       padding: 10px 12px;
       border-radius: 8px;
       font-size: 0.83rem;
-      background: rgba(239, 68, 68, 0.12);
       border: 1px solid rgba(239, 68, 68, 0.45);
+      background: rgba(239, 68, 68, 0.12);
       color: #fca5a5;
+    }
+
+    .alert-box.ok {
+      border-color: rgba(34, 197, 94, 0.45);
+      background: rgba(34, 197, 94, 0.12);
+      color: #86efac;
     }
 
     .alert-box.visible {
       display: block;
     }
 
-    .alert-box.success {
-      background: rgba(34, 197, 94, 0.12);
-      border-color: rgba(34, 197, 94, 0.45);
-      color: #86efac;
-    }
-
-    .alert-box.warn {
-      background: rgba(245, 158, 11, 0.12);
-      border-color: rgba(245, 158, 11, 0.45);
-      color: #fcd34d;
-    }
-
-    .telemetry-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
-    }
-
-    @media (max-width: 540px) {
-      .telemetry-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    .tel-item {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px 12px;
+    .progress-wrap {
       display: flex;
       flex-direction: column;
-      gap: 3px;
+      gap: 8px;
     }
 
-    .tel-label {
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--muted);
-      font-weight: 700;
-    }
-
-    .tel-val {
-      font-size: 0.92rem;
-      font-weight: 700;
-      color: var(--text);
-      word-break: break-word;
-    }
-
-    .progress-wrap {
+    .progress-bar {
+      width: 100%;
+      height: 12px;
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 999px;
-      height: 14px;
       overflow: hidden;
     }
 
     .progress-fill {
       height: 100%;
       width: 0%;
-      background: linear-gradient(90deg, #38bdf8, #22c55e);
-      transition: width 0.3s ease;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      transition: width 0.25s ease;
+    }
+
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+
+    .stat-tile {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .stat-tile .k {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+
+    .stat-tile .v {
+      margin-top: 3px;
+      font-family: var(--mono);
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--text);
     }
 
     .result-card {
       display: none;
+      padding: 12px 14px;
       border-radius: 10px;
-      padding: 14px;
       border: 1px solid var(--border);
       background: var(--surface-2);
-      flex-direction: column;
-      gap: 6px;
     }
 
     .result-card.visible {
       display: flex;
+      flex-direction: column;
+      gap: 4px;
     }
 
     .result-card.ok {
       border-color: rgba(34, 197, 94, 0.5);
-      background: rgba(34, 197, 94, 0.1);
+      background: rgba(34, 197, 94, 0.12);
     }
 
     .result-card.err {
       border-color: rgba(239, 68, 68, 0.5);
-      background: rgba(239, 68, 68, 0.1);
+      background: rgba(239, 68, 68, 0.12);
     }
 
     .result-card.warn {
       border-color: rgba(245, 158, 11, 0.5);
-      background: rgba(245, 158, 11, 0.1);
+      background: rgba(245, 158, 11, 0.12);
     }
 
     .result-title {
       font-weight: 700;
-      font-size: 0.94rem;
+      font-size: 0.92rem;
     }
 
     .result-detail {
       font-size: 0.82rem;
       color: var(--muted);
+    }
+
+    pre.log-box {
+      margin: 0;
+      background: #070b14;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      height: 360px;
+      overflow-y: auto;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+      word-break: break-word;
     }
   </style>
 </head>
@@ -415,125 +774,406 @@
     })();
   </script>
   {% endif %}
-  <div class="container">
-    <header>
-      <div class="title-group">
-        <h1>LoRaMesh Source Portal</h1>
-        <p>Upload firmware or update files and broadcast over the D2D-aided LoRa network</p>
-      </div>
-      <div class="header-controls">
-        <span id="txReadyPill" class="pill"><span class="dot"></span>Checking TX...</span>
-        {% if current_user %}
-        <span class="pill" title="Signed-in account"><span class="dot" style="color:var(--accent);"></span>{{ current_user.username }} ({{ current_user.role }})</span>
-        {% endif %}
-        <form method="POST" action="/logout" style="margin:0;">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-          <button type="submit" class="btn">Logout</button>
-        </form>
-      </div>
-    </header>
+  <div class="admin-shell">
+    <div id="sidebarBackdrop" class="sidebar-backdrop" onclick="closeMobileSidebar()"></div>
 
-    <div class="grid-2">
-      <!-- Left: Receiver Selection & File Upload -->
-      <section class="card" id="sourceUploadCard">
-        <div class="card-header">
-          <div>
-            <h2>Send File Broadcast</h2>
-            <div style="font-size:0.79rem; color:var(--muted); margin-top:2px;">
-              Radio and D2D settings are managed centrally by the Administrator
+    <!-- Left Vertical Sidebar -->
+    <aside id="sourceSidebar" class="sidebar" aria-label="Source Portal Sidebar">
+      <div>
+        <div class="sidebar-header">
+          <div class="sidebar-brand">
+            <div class="brand-icon" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9" />
+                <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5" />
+                <circle cx="12" cy="12" r="2" />
+                <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5" />
+                <path d="M19.1 4.9C23 8.8 23 15.2 19.1 19.1" />
+              </svg>
+            </div>
+            <div class="brand-text">
+              <span class="brand-name">LoRaMesh</span>
+              <span class="brand-sub">Source Portal</span>
             </div>
           </div>
-          <button type="button" class="btn" style="padding:5px 10px; font-size:0.78rem;" onclick="fetchReceivers()">Refresh</button>
-        </div>
-
-        <div id="radioProfileBar" class="profile-bar">
-          <span>Band: <b id="profBand">--</b></span>
-          <span>Power: <b id="profPower">--</b></span>
-          <span>DL: <b id="profDl">--</b></span>
-          <span>DC: <b id="profDc">--</b></span>
-          <span>Mode: <b id="profMode">--</b></span>
-          <span>Max Size: <b id="profMax">--</b></span>
-        </div>
-
-        <div class="field">
-          <label for="receiverSelect">Destination Receiver</label>
-          <select id="receiverSelect" onchange="onReceiverChange()">
-            <option value="">Loading available receivers...</option>
-          </select>
-        </div>
-
-        <div id="receiversStatusGrid" class="receivers-list"></div>
-
-        <div id="dropzone" class="dropzone" onclick="document.getElementById('fileInput').click()">
-          <input id="fileInput" type="file" onchange="handleFileSelect(this.files[0])" />
-          <div id="fileLabel" style="font-weight:600;">Click or drop file here to upload</div>
-          <div id="fileSub" style="font-size:0.78rem; color:var(--muted); margin-top:4px;">
-            Choose a binary, patch, or update payload
-          </div>
-        </div>
-
-        <div id="sourceErrorBanner" class="alert-box"></div>
-        <div id="sourceSuccessBanner" class="alert-box success"></div>
-
-        <div style="display:flex; gap:10px; flex-wrap:wrap;">
-          <button id="startBroadcastBtn" type="button" class="btn btn-primary" style="flex:1;" onclick="startSourceBroadcast()" disabled>
-            Start Broadcast
+          <button id="sidebarCollapseBtn" type="button" class="sidebar-toggle-btn" onclick="toggleSidebarCollapse()" title="Collapse or expand sidebar" aria-label="Toggle sidebar" aria-expanded="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
           </button>
-          <button id="stopBroadcastBtn" type="button" class="btn btn-danger" onclick="stopSourceBroadcast()" disabled>
-            Stop
+          <button id="mobileCloseBtn" type="button" class="sidebar-toggle-btn mobile-close-btn" onclick="closeMobileSidebar()" aria-label="Close navigation menu">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
           </button>
         </div>
-      </section>
 
-      <!-- Right: Live Transmission Progress & Result -->
-      <section class="card" id="sourceStatusCard">
-        <div class="card-header">
-          <h2>Transmission Progress &amp; Result</h2>
-          <span id="phasePill" class="pill"><span class="dot"></span>IDLE</span>
-        </div>
-
-        <div id="busyBanner" class="alert-box warn">
-          Another user currently has an active broadcast in progress. Please wait until the channel is free.
-        </div>
-
-        <div class="telemetry-grid">
-          <div class="tel-item">
-            <span class="tel-label">Payload File</span>
-            <span id="telFile" class="tel-val">--</span>
+        <nav class="dashboard-nav" aria-label="Source Portal Sections">
+          <div class="nav-group">
+            <span class="nav-group-label">Overview</span>
+            <button type="button" class="nav-tab active" data-section="dashboard" title="Dashboard" onclick="switchSection('dashboard')">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="7" rx="1" />
+                <rect x="14" y="3" width="7" height="7" rx="1" />
+                <rect x="14" y="14" width="7" height="7" rx="1" />
+                <rect x="3" y="14" width="7" height="7" rx="1" />
+              </svg>
+              <span class="nav-label">Dashboard</span>
+            </button>
           </div>
-          <div class="tel-item">
-            <span class="tel-label">Destination Receiver</span>
-            <span id="telReceiver" class="tel-val">--</span>
+
+          <div class="nav-group">
+            <span class="nav-group-label">Transfer</span>
+            <button type="button" class="nav-tab" data-section="transfer" title="File Transfer" onclick="switchSection('transfer')">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+              <span class="nav-label">File Transfer</span>
+            </button>
+            <button type="button" class="nav-tab" data-section="receivers" title="Receiver Selection" onclick="switchSection('receivers')">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a8 8 0 1 0-14.8 0" />
+              </svg>
+              <span class="nav-label">Receiver Selection</span>
+            </button>
           </div>
-          <div class="tel-item">
-            <span class="tel-label">Session ID</span>
-            <span id="telSession" class="tel-val">--</span>
+
+          <div class="nav-group">
+            <span class="nav-group-label">Radio &amp; Telemetry</span>
+            <button type="button" class="nav-tab" data-section="config" title="LoRa Configuration" onclick="switchSection('config')">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <line x1="4" y1="21" x2="4" y2="14" />
+                <line x1="4" y1="10" x2="4" y2="3" />
+                <line x1="12" y1="21" x2="12" y2="12" />
+                <line x1="12" y1="8" x2="12" y2="3" />
+                <line x1="20" y1="21" x2="20" y2="16" />
+                <line x1="20" y1="12" x2="20" y2="3" />
+                <line x1="1" y1="14" x2="7" y2="14" />
+                <line x1="9" y1="8" x2="15" y2="8" />
+                <line x1="17" y1="16" x2="23" y2="16" />
+              </svg>
+              <span class="nav-label">LoRa Configuration</span>
+            </button>
+            <button type="button" class="nav-tab" data-section="status" title="Broadcast Status" onclick="switchSection('status')">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+                <path d="M1.42 9a16 16 0 0 1 21.16 0" />
+                <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+                <line x1="12" y1="20" x2="12.01" y2="20" />
+              </svg>
+              <span class="nav-label">Broadcast Status</span>
+            </button>
+            <button type="button" class="nav-tab" data-section="logs" title="Logs" onclick="switchSection('logs')">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <polyline points="4 17 10 11 4 5" />
+                <line x1="12" y1="19" x2="20" y2="19" />
+              </svg>
+              <span class="nav-label">Logs</span>
+            </button>
           </div>
-          <div class="tel-item">
-            <span class="tel-label">ACKs Received</span>
-            <span id="telAcks" class="tel-val">0 / 0</span>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <span class="dot" style="color:var(--accent);"></span>
+        <span class="sidebar-footer-text">D2D LoRaMesh &bull; Transmitter</span>
+      </div>
+    </aside>
+
+    <!-- Right Main Content Area -->
+    <div class="admin-main">
+      <div class="container">
+        <header>
+          <div style="display:flex; align-items:center; gap:12px;">
+            <button id="mobileMenuBtn" type="button" class="btn mobile-menu-btn" onclick="openMobileSidebar()" aria-label="Open navigation menu">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+            </button>
+            <div class="title-group">
+              <h1>LoRaMesh Source Portal</h1>
+              <p>Upload firmware or update files, configure LoRa parameters, and broadcast over the D2D network</p>
+            </div>
           </div>
+          <div class="header-controls">
+            <span id="txReadyPill" class="pill"><span class="dot"></span>Checking TX...</span>
+            {% if current_user %}
+            <span class="pill" title="Signed-in account"><span class="dot" style="color:var(--accent);"></span>{{ current_user.username }} ({{ current_user.role }})</span>
+            {% endif %}
+            <form method="POST" action="/logout" style="margin:0;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+              <button type="submit" class="btn">Logout</button>
+            </form>
+          </div>
+        </header>
+
+        <!-- 1. Dashboard Overview -->
+        <div id="panel-dashboard" class="dash-panel active">
+          <section class="card" id="sourceDashboardCard">
+            <div class="card-header">
+              <div>
+                <h2>Source Dashboard</h2>
+                <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">
+                  Transmitter readiness, active target receiver, saved LoRa profile, and latest session summary
+                </div>
+              </div>
+              <button type="button" class="btn" onclick="refreshAllSource()">Refresh</button>
+            </div>
+
+            <div class="overview-grid">
+              <div class="stat-card">
+                <span class="stat-label">TX Readiness</span>
+                <span id="dashTxState" class="stat-value">Checking...</span>
+                <span id="dashDriverInfo" class="stat-sub">Driver: --</span>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Selected Receiver</span>
+                <span id="dashReceiverName" class="stat-value">None selected</span>
+                <span id="dashReceiverSub" class="stat-sub">Ready receivers: 0</span>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Active LoRa Profile</span>
+                <span id="dashProfileVal" class="stat-value">--</span>
+                <span id="dashProfileSub" class="stat-sub">Syncs to Relays &amp; Receiver on broadcast</span>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Broadcast Phase</span>
+                <span id="dashPhaseVal" class="stat-value">IDLE</span>
+                <span id="dashAckSub" class="stat-sub">ACKs: 0 / 0</span>
+              </div>
+            </div>
+
+            <div class="action-row">
+              <button type="button" class="btn btn-primary" onclick="switchSection('transfer')">Open File Transfer</button>
+              <button type="button" class="btn" onclick="switchSection('receivers')">Select Receiver</button>
+              <button type="button" class="btn" onclick="switchSection('config')">Configure LoRa</button>
+              <button type="button" class="btn" onclick="switchSection('status')">Monitor Status</button>
+            </div>
+          </section>
         </div>
 
-        <div style="display:flex; justify-content:space-between; font-size:0.82rem; color:var(--muted);">
-          <span>Transmission Progress</span>
-          <strong id="telPct" style="color:var(--text);">0%</strong>
+        <!-- 2. File Transfer -->
+        <div id="panel-transfer" class="dash-panel">
+          <section class="card" id="sourceUploadCard">
+            <div class="card-header">
+              <div>
+                <h2>File Transfer</h2>
+                <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">
+                  Select a payload file and launch a synchronized D2D-aided LoRa broadcast
+                </div>
+              </div>
+              <span id="transferTargetBadge" class="pill">Receiver: Not selected</span>
+            </div>
+
+            <div id="radioProfileBar" class="profile-bar">
+              <span>Profile: <strong id="profileSummary">Loading...</strong></span>
+            </div>
+
+            <div id="dropzone" class="dropzone" onclick="document.getElementById('fileInput').click()">
+              <input id="fileInput" type="file" onchange="handleFileSelect(this.files[0])" />
+              <div style="font-weight:700; font-size:0.95rem;">Drop payload file here or click to browse</div>
+              <div style="font-size:0.8rem; color:var(--muted); margin-top:4px;">
+                Validated against active RFC 5053 fragment &amp; batch limits before transmission
+              </div>
+              <div id="fileMeta" class="file-meta">No file selected</div>
+            </div>
+
+            <div id="sourceErrorBanner" class="alert-box"></div>
+
+            <div class="action-row">
+              <button id="startBroadcastBtn" type="button" class="btn btn-primary" onclick="startBroadcast()" disabled>
+                Start Broadcast
+              </button>
+              <button id="stopBroadcastBtn" type="button" class="btn btn-danger" onclick="stopBroadcast()" disabled>
+                Stop Broadcast
+              </button>
+              <button type="button" class="btn" onclick="switchSection('receivers')">Change Receiver</button>
+            </div>
+          </section>
         </div>
 
-        <div class="progress-wrap">
-          <div id="progressFill" class="progress-fill"></div>
+        <!-- 3. Receiver Selection -->
+        <div id="panel-receivers" class="dash-panel">
+          <section class="card" id="sourceReceiversCard">
+            <div class="card-header">
+              <div>
+                <h2>Receiver Selection</h2>
+                <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">
+                  Choose an online, LoRa-ready target receiver node for your next broadcast
+                </div>
+              </div>
+              <button type="button" class="btn" onclick="fetchReceivers()">Refresh Receivers</button>
+            </div>
+
+            <div class="field">
+              <label for="receiverSelect">Destination Receiver</label>
+              <select id="receiverSelect" onchange="onReceiverSelectChange()">
+                <option value="">Loading enabled receivers...</option>
+              </select>
+            </div>
+
+            <div id="receiversGrid" class="receivers-grid"></div>
+          </section>
         </div>
 
-        <div id="resultCard" class="result-card">
-          <div id="resultTitle" class="result-title">Transmission Complete</div>
-          <div id="resultDetail" class="result-detail"></div>
+        <!-- 4. LoRa Configuration (Editable by Source) -->
+        <div id="panel-config" class="dash-panel">
+          <section class="card" id="sourceConfigCard">
+            <div class="card-header">
+              <div>
+                <h2>LoRa Radio &amp; Protocol Configuration</h2>
+                <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">
+                  Edit, validate, and save parameters. Saved settings are persisted and synchronized to Source, Relays, and Receiver before broadcast.
+                </div>
+              </div>
+              <span id="srcConfigDriverPill" class="pill">Driver: --</span>
+            </div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="srcFreqBand">Frequency Band</label>
+                <select id="srcFreqBand" onchange="previewSourceConfig()">
+                  <option value="IN865">IN865 (866.125 MHz)</option>
+                  <option value="EU868">EU868 (868.125 MHz)</option>
+                  <option value="US915">US915 (915.125 MHz)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="srcTxPower">TX Power (dBm)</label>
+                <select id="srcTxPower" onchange="previewSourceConfig()">
+                  <option value="22">22 dBm</option>
+                  <option value="17">17 dBm</option>
+                  <option value="13">13 dBm</option>
+                  <option value="10">10 dBm</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="srcAirRate">Downlink Air Rate (kbps)</label>
+                <select id="srcAirRate" onchange="previewSourceConfig()">
+                  <option value="0.3">0.3 kbps</option>
+                  <option value="1.2">1.2 kbps</option>
+                  <option value="2.4">2.4 kbps</option>
+                  <option value="4.8">4.8 kbps</option>
+                  <option value="9.6">9.6 kbps</option>
+                  <option value="19.2">19.2 kbps</option>
+                  <option value="38.4">38.4 kbps</option>
+                  <option value="62.5">62.5 kbps</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="srcDutyCycle">Duty Cycle (%)</label>
+                <input id="srcDutyCycle" type="number" min="0.5" max="100" step="0.5" value="1.0" onchange="previewSourceConfig()" />
+              </div>
+              <div class="field">
+                <label for="srcChunkSize">Fragment Size b (16–240 bytes)</label>
+                <input id="srcChunkSize" type="number" min="16" max="240" step="1" value="50" onchange="previewSourceConfig()" />
+              </div>
+              <div class="field">
+                <label for="srcProtocolMode">Protocol Mode</label>
+                <select id="srcProtocolMode" onchange="previewSourceConfig()">
+                  <option value="d2d">D2D Cooperative (d2d)</option>
+                  <option value="ack">Direct ACK Only (ack)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="srcInitialSf">Initial Downlink SF (7–12)</label>
+                <input id="srcInitialSf" type="number" min="7" max="12" step="1" value="7" onchange="previewSourceConfig()" />
+              </div>
+              <div class="field">
+                <label for="srcSfD2d">D2D Cooperation SF (7–12)</label>
+                <input id="srcSfD2d" type="number" min="7" max="12" step="1" value="10" onchange="previewSourceConfig()" />
+              </div>
+            </div>
+
+            <div id="srcConfigPreviewBar" class="profile-bar">
+              <span>Schedule Preview: <strong>Loading...</strong></span>
+            </div>
+
+            <div id="srcConfigError" class="alert-box"></div>
+            <div id="srcConfigNotice" class="alert-box ok"></div>
+
+            <div class="action-row">
+              <button id="previewSourceConfigBtn" type="button" class="btn" onclick="previewSourceConfig()">Validate &amp; Preview</button>
+              <button id="saveSourceConfigBtn" type="button" class="btn btn-primary" onclick="saveSourceConfig()">Save Configuration</button>
+            </div>
+          </section>
         </div>
-      </section>
+
+        <!-- 5. Broadcast Status -->
+        <div id="panel-status" class="dash-panel">
+          <section class="card" id="sourceStatusCard">
+            <div class="card-header">
+              <div>
+                <h2>Broadcast Status</h2>
+                <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">
+                  Real-time transmission phase, progress, ACK counter, and final result
+                </div>
+              </div>
+              <span id="phasePill" class="pill"><span class="dot"></span>IDLE</span>
+            </div>
+
+            <div class="progress-wrap">
+              <div style="display:flex; justify-content:space-between; font-size:0.8rem; color:var(--muted);">
+                <span id="progressLabel">Waiting for broadcast</span>
+                <span id="progressPct" style="font-family:var(--mono); font-weight:700; color:var(--text);">0%</span>
+              </div>
+              <div class="progress-bar">
+                <div id="progressFill" class="progress-fill"></div>
+              </div>
+            </div>
+
+            <div class="stats-row">
+              <div class="stat-tile">
+                <div class="k">Session ID</div>
+                <div id="statSession" class="v">--</div>
+              </div>
+              <div class="stat-tile">
+                <div class="k">ACKs Received</div>
+                <div id="statAcks" class="v">0 / 0</div>
+              </div>
+              <div class="stat-tile">
+                <div class="k">Target Receiver</div>
+                <div id="statReceiver" class="v">--</div>
+              </div>
+              <div class="stat-tile">
+                <div class="k">Payload</div>
+                <div id="statFile" class="v">--</div>
+              </div>
+            </div>
+
+            <div id="resultCard" class="result-card">
+              <div id="resultTitle" class="result-title"></div>
+              <div id="resultDetail" class="result-detail"></div>
+            </div>
+          </section>
+        </div>
+
+        <!-- 6. Logs -->
+        <div id="panel-logs" class="dash-panel">
+          <section class="card" id="sourceLogsCard">
+            <div class="card-header">
+              <div>
+                <h2>Broadcast Logs</h2>
+                <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">
+                  Live stdout/stderr telemetry from your active Source transmission
+                </div>
+              </div>
+              <button type="button" class="btn" onclick="pollStatus()">Refresh Logs</button>
+            </div>
+            <pre id="sourceLogOutput" class="log-box">Waiting for broadcast...</pre>
+          </section>
+        </div>
+      </div>
     </div>
   </div>
 
   <script>
-    // Attach Flask-WTF CSRF token to every same-origin state-changing request.
     const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]').content;
     const _origFetch = window.fetch.bind(window);
     window.fetch = (input, init = {}) => {
@@ -546,30 +1186,13 @@
       return _origFetch(input, init);
     };
 
+    const VALID_SECTIONS = ['dashboard', 'transfer', 'receivers', 'config', 'status', 'logs'];
     let receiversData = [];
-    let selectedReceiverId = '';
-    let maxFileBytes = 0;
-    let uploadedFile = null;
-    let statusPollTimer = null;
+    let radioProfile = null;
     let txReady = false;
     let txBusy = false;
-    let broadcastActive = false;
-    let busyByOther = false;
-    let isSubmitting = false;
-
-    function updateStartButtonState() {
-      const startBtn = document.getElementById('startBroadcastBtn');
-      const selectedRx = receiversData.find(r => String(r.id) === String(selectedReceiverId));
-      const rxReady = Boolean(selectedRx && selectedRx.online && selectedRx.lora_ready);
-      const fileValid = Boolean(
-        uploadedFile &&
-        uploadedFile.size > 0 &&
-        (maxFileBytes <= 0 || uploadedFile.size <= maxFileBytes)
-      );
-      const txAvailable = Boolean(txReady) && !txBusy;
-      const channelFree = !broadcastActive && !busyByOther;
-      startBtn.disabled = !(txAvailable && rxReady && fileValid && channelFree && !isSubmitting);
-    }
+    let uploadedFile = null;
+    let selectedReceiverId = '';
 
     function escapeHtml(str) {
       return String(str ?? '')
@@ -580,262 +1203,371 @@
         .replace(/'/g, '&#39;');
     }
 
-    function formatBytes(bytes) {
-      if (!Number.isFinite(bytes) || bytes < 0) return '--';
-      if (bytes < 1024) return `${bytes} B`;
-      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    function formatBytes(n) {
+      if (!Number.isFinite(n) || n < 0) return '--';
+      if (n < 1024) return `${n} B`;
+      if (n < 1024 * 1024) return `${(n / 1024).toFixed(2)} KB`;
+      return `${(n / (1024 * 1024)).toFixed(2)} MB`;
     }
 
-    function showNotice(errorMsg, successMsg) {
-      const errEl = document.getElementById('sourceErrorBanner');
-      const okEl = document.getElementById('sourceSuccessBanner');
-      if (errorMsg) {
-        errEl.textContent = errorMsg;
-        errEl.classList.add('visible');
-      } else {
-        errEl.textContent = '';
-        errEl.classList.remove('visible');
+    function toggleSidebarCollapse() {
+      const sb = document.getElementById('sourceSidebar');
+      const btn = document.getElementById('sidebarCollapseBtn');
+      if (!sb) return;
+      const collapsed = sb.classList.toggle('collapsed');
+      if (btn) btn.setAttribute('aria-expanded', String(!collapsed));
+      try {
+        localStorage.setItem('loramesh_source_sidebar_collapsed', collapsed ? '1' : '0');
+      } catch (e) { }
+    }
+
+    function openMobileSidebar() {
+      const sb = document.getElementById('sourceSidebar');
+      const bd = document.getElementById('sidebarBackdrop');
+      if (sb) sb.classList.add('mobile-open');
+      if (bd) bd.classList.add('open');
+    }
+
+    function closeMobileSidebar() {
+      const sb = document.getElementById('sourceSidebar');
+      const bd = document.getElementById('sidebarBackdrop');
+      if (sb) sb.classList.remove('mobile-open');
+      if (bd) bd.classList.remove('open');
+    }
+
+    function switchSection(section) {
+      if (!VALID_SECTIONS.includes(section)) section = 'dashboard';
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.section === section);
+      });
+      document.querySelectorAll('.dash-panel').forEach(panel => {
+        panel.classList.toggle('active', panel.id === `panel-${section}`);
+      });
+      closeMobileSidebar();
+      try {
+        history.replaceState(null, '', `#${section}`);
+      } catch (e) { }
+      if (section === 'receivers') fetchReceivers();
+      if (section === 'config') fetchSourceConfig();
+      if (section === 'status' || section === 'logs') pollStatus();
+    }
+
+    function showError(msg) {
+      const el = document.getElementById('sourceErrorBanner');
+      if (!msg) {
+        el.textContent = '';
+        el.classList.remove('visible');
+        return;
       }
-      if (successMsg) {
-        okEl.textContent = successMsg;
-        okEl.classList.add('visible');
+      el.textContent = msg;
+      el.classList.add('visible');
+    }
+
+    function showConfigFeedback(errMsg, okMsg) {
+      const errEl = document.getElementById('srcConfigError');
+      const okEl = document.getElementById('srcConfigNotice');
+      errEl.textContent = errMsg || '';
+      errEl.classList.toggle('visible', Boolean(errMsg));
+      okEl.textContent = okMsg || '';
+      okEl.classList.toggle('visible', Boolean(okMsg));
+    }
+
+    function updateStartButtonState() {
+      const btn = document.getElementById('startBroadcastBtn');
+      const selectedRx = receiversData.find(r => String(r.id) === String(selectedReceiverId));
+      const rxReady = Boolean(selectedRx && selectedRx.online && selectedRx.lora_ready);
+      const maxBytes = radioProfile && radioProfile.max_file_bytes ? radioProfile.max_file_bytes : Infinity;
+      const validFile = Boolean(uploadedFile && uploadedFile.size > 0 && uploadedFile.size <= maxBytes);
+      btn.disabled = !(txReady && !txBusy && rxReady && validFile);
+
+      const badge = document.getElementById('transferTargetBadge');
+      const dashRx = document.getElementById('dashReceiverName');
+      if (selectedRx) {
+        badge.textContent = `Receiver: ${selectedRx.label}`;
+        dashRx.textContent = selectedRx.label;
       } else {
-        okEl.textContent = '';
-        okEl.classList.remove('visible');
+        badge.textContent = 'Receiver: Not selected';
+        dashRx.textContent = 'None selected';
       }
     }
 
     function renderReceivers() {
       const select = document.getElementById('receiverSelect');
-      const grid = document.getElementById('receiversStatusGrid');
+      const grid = document.getElementById('receiversGrid');
+      const readyCount = receiversData.filter(r => r.online && r.lora_ready).length;
+      document.getElementById('dashReceiverSub').textContent =
+        `Ready receivers: ${readyCount} / ${receiversData.length}`;
 
       if (!receiversData.length) {
         select.innerHTML = '<option value="">No enabled receivers available</option>';
         grid.innerHTML = '<div style="font-size:0.82rem; color:var(--muted);">No enabled receiver nodes configured. Contact Administrator.</div>';
         selectedReceiverId = '';
+        updateStartButtonState();
         return;
       }
 
-      const validIds = receiversData.map(r => String(r.id));
-      if (!selectedReceiverId || !validIds.includes(String(selectedReceiverId))) {
-        selectedReceiverId = validIds[0];
+      if (!selectedReceiverId || !receiversData.some(r => String(r.id) === String(selectedReceiverId))) {
+        const firstReady = receiversData.find(r => r.online && r.lora_ready) || receiversData[0];
+        selectedReceiverId = String(firstReady.id);
       }
 
       select.innerHTML = receiversData.map(r => {
-        const statusText = r.online && r.lora_ready
-          ? (r.busy ? 'Listening' : 'Ready')
-          : (r.online ? (r.error || 'No Radio') : 'Offline');
-        const sel = String(r.id) === String(selectedReceiverId) ? 'selected' : '';
-        return `<option value="${Number(r.id)}" ${sel}>${escapeHtml(r.label)} (${escapeHtml(statusText)})</option>`;
+        const stateText = r.online ? (r.lora_ready ? 'Ready' : 'Radio Not Ready') : 'Offline';
+        const sel = String(r.id) === String(selectedReceiverId) ? ' selected' : '';
+        return `<option value="${escapeHtml(r.id)}"${sel}>${escapeHtml(r.label)} (${stateText})</option>`;
       }).join('');
 
       grid.innerHTML = receiversData.map(r => {
-        let pill = '<span class="pill err"><span class="dot"></span>Offline</span>';
-        if (r.online && r.lora_ready) {
-          pill = `<span class="pill ok"><span class="dot"></span>${r.busy ? 'Listening' : 'LoRa Ready'}</span>`;
-        } else if (r.online) {
-          pill = `<span class="pill warn"><span class="dot"></span>${escapeHtml(r.error || 'No Radio')}</span>`;
-        }
         const isSel = String(r.id) === String(selectedReceiverId);
+        const pillCls = r.online ? (r.lora_ready ? 'ok' : 'warn') : 'err';
+        const stateText = r.online ? (r.lora_ready ? 'LoRa Ready' : 'Radio Not Ready') : 'Offline';
         return `
-          <div class="rx-chip ${isSel ? 'selected' : ''}">
-            <strong>${escapeHtml(r.label)}</strong>
-            ${pill}
-          </div>
-        `;
+          <div class="rx-card ${isSel ? 'selected' : ''}" onclick="selectReceiverCard('${escapeHtml(r.id)}')">
+            <div class="rx-top">
+              <span class="rx-title">${escapeHtml(r.label)}</span>
+              <span class="pill ${pillCls}"><span class="dot"></span>${stateText}</span>
+            </div>
+            <div class="rx-sub">${r.busy ? 'Currently busy' : 'Idle &bull; Ready to receive'}</div>
+          </div>`;
       }).join('');
-    }
 
-    function onReceiverChange() {
-      selectedReceiverId = document.getElementById('receiverSelect').value;
-      renderReceivers();
       updateStartButtonState();
     }
 
+    function selectReceiverCard(id) {
+      selectedReceiverId = String(id);
+      const select = document.getElementById('receiverSelect');
+      if (select) select.value = selectedReceiverId;
+      renderReceivers();
+    }
+
+    function onReceiverSelectChange() {
+      selectedReceiverId = document.getElementById('receiverSelect').value;
+      renderReceivers();
+    }
+
+    function handleFileSelect(file) {
+      showError('');
+      const meta = document.getElementById('fileMeta');
+      if (!file) {
+        uploadedFile = null;
+        meta.textContent = 'No file selected';
+        updateStartButtonState();
+        return;
+      }
+      uploadedFile = file;
+      meta.textContent = `${file.name} (${formatBytes(file.size)})`;
+      if (file.size <= 0) {
+        showError('Selected file is empty. Choose a non-empty file.');
+      } else if (radioProfile && radioProfile.max_file_bytes && file.size > radioProfile.max_file_bytes) {
+        showError(`File exceeds current RFC 5053 limit (${formatBytes(radioProfile.max_file_bytes)}).`);
+      }
+      updateStartButtonState();
+    }
+
+    const dz = document.getElementById('dropzone');
+    dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+    dz.addEventListener('drop', e => {
+      e.preventDefault();
+      dz.classList.remove('drag');
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+        handleFileSelect(e.dataTransfer.files[0]);
+      }
+    });
+
+    function renderProfileSummary(profile) {
+      if (!profile) return;
+      radioProfile = profile;
+      const summary = `${profile.freq_band} | ${profile.tx_power_dbm} dBm | DL ${profile.dl_rate} | D2D ${profile.d2d_rate} | DC ${profile.duty_cycle_percent}% | b=${profile.fragment_bytes_b}B | ${String(profile.mode || 'd2d').toUpperCase()} | Max ${formatBytes(profile.max_file_bytes)}`;
+      document.getElementById('profileSummary').textContent = summary;
+      document.getElementById('dashProfileVal').textContent = `${profile.freq_band} (${profile.dl_rate})`;
+      document.getElementById('dashProfileSub').textContent =
+        `${profile.tx_power_dbm} dBm • DC ${profile.duty_cycle_percent}% • b=${profile.fragment_bytes_b}B • ${String(profile.mode || 'd2d').toUpperCase()}`;
+      document.getElementById('srcConfigDriverPill').textContent =
+        `Driver: ${profile.driver === 'e22' ? 'E22 Hardware' : 'Local Sim'}`;
+    }
+
     async function fetchReceivers() {
+      const txPill = document.getElementById('txReadyPill');
       try {
         const res = await fetch('/api/source/receivers');
         if (res.status === 401 || res.status === 403) {
           window.location.href = '/login';
           return;
         }
-        if (!res.ok) return;
         const data = await res.json();
         txReady = Boolean(data.tx_ready);
         txBusy = Boolean(data.tx_busy);
-
-        const txPill = document.getElementById('txReadyPill');
-        const drvLabel = (data.driver || 'sim').toUpperCase();
+        receiversData = data.receivers || [];
+        const drvLabel = data.driver === 'e22' ? 'E22 Hardware' : 'Local Sim';
+        document.getElementById('dashDriverInfo').textContent =
+          `Driver: ${drvLabel} • Active Relays: ${data.active_relays_count ?? 0}`;
         if (txReady) {
           txPill.className = 'pill ok';
           txPill.innerHTML = `<span class="dot"></span>${escapeHtml(drvLabel)} &bull; ${txBusy ? 'TX Active' : 'TX Ready'}`;
+          document.getElementById('dashTxState').textContent = txBusy ? 'TX Active' : 'Ready';
         } else {
           txPill.className = 'pill err';
           txPill.innerHTML = `<span class="dot"></span>${escapeHtml(drvLabel)} &bull; ${escapeHtml(data.tx_error || 'TX Offline')}`;
+          document.getElementById('dashTxState').textContent = 'Offline';
         }
-
-        const prof = data.radio_profile || {};
-        maxFileBytes = Number(prof.max_file_bytes || 0);
-        document.getElementById('profBand').textContent = prof.freq_band || '--';
-        document.getElementById('profPower').textContent = prof.tx_power_dbm != null ? `${prof.tx_power_dbm} dBm` : '--';
-        document.getElementById('profDl').textContent = prof.dl_rate || '--';
-        document.getElementById('profDc').textContent = prof.duty_cycle_percent != null ? `${prof.duty_cycle_percent}%` : '--';
-        document.getElementById('profMode').textContent = (prof.mode || 'd2d').toUpperCase();
-        document.getElementById('profMax').textContent = maxFileBytes ? formatBytes(maxFileBytes) : '--';
-
-        receiversData = data.receivers || [];
+        if (data.radio_profile) {
+          renderProfileSummary(data.radio_profile);
+        }
         renderReceivers();
-        updateStartButtonState();
       } catch (err) {
         txReady = false;
-        txBusy = false;
-        updateStartButtonState();
-        const txPill = document.getElementById('txReadyPill');
         txPill.className = 'pill err';
         txPill.innerHTML = '<span class="dot"></span>Server Unreachable';
-      }
-    }
-
-    function handleFileSelect(file) {
-      if (!file) return;
-      uploadedFile = file;
-      document.getElementById('fileLabel').textContent = file.name;
-      document.getElementById('fileSub').textContent = `${formatBytes(file.size)} (${file.size.toLocaleString()} bytes) selected`;
-
-      if (file.size === 0) {
-        showNotice('Selected file is empty (0 bytes). Choose a non-empty file.', '');
-      } else if (maxFileBytes > 0 && file.size > maxFileBytes) {
-        showNotice(`File (${formatBytes(file.size)}) exceeds the current RFC 5053 limit (${formatBytes(maxFileBytes)}).`, '');
-      } else {
-        showNotice('', '');
-      }
-      updateStartButtonState();
-    }
-
-    const dz = document.getElementById('dropzone');
-    dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
-    dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
-    dz.addEventListener('drop', e => {
-      e.preventDefault();
-      dz.classList.remove('dragover');
-      if (e.dataTransfer.files.length) handleFileSelect(e.dataTransfer.files[0]);
-    });
-
-    async function startSourceBroadcast() {
-      showNotice('', '');
-      if (!uploadedFile) {
-        showNotice('Please select a file to broadcast.', '');
-        return;
-      }
-      if (uploadedFile.size === 0) {
-        showNotice('Uploaded file cannot be empty.', '');
-        return;
-      }
-      const rxId = document.getElementById('receiverSelect').value;
-      if (!rxId) {
-        showNotice('Please select a destination receiver.', '');
-        return;
-      }
-
-      const form = new FormData();
-      form.append('file', uploadedFile);
-      form.append('receiver_id', rxId);
-
-      isSubmitting = true;
-      updateStartButtonState();
-      document.getElementById('resultCard').classList.remove('visible');
-
-      try {
-        const res = await fetch('/api/source/broadcast', { method: 'POST', body: form });
-        if (res.status === 401) {
-          window.location.href = '/login';
-          return;
-        }
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          let msg = data.error || `Broadcast failed (HTTP ${res.status}).`;
-          if (res.status === 403) msg = data.error || 'Forbidden: you do not have permission for this action.';
-          else if (res.status === 409) msg = data.error || 'A broadcast is already in progress. Please wait.';
-          else if (res.status === 503) msg = data.error || 'Destination or relay node is currently unreachable.';
-          showNotice(msg, '');
-          return;
-        }
-
-        showNotice('', `Broadcast started for '${data.filename}' (Session #${data.session_id}).`);
-        broadcastActive = true;
-        document.getElementById('stopBroadcastBtn').disabled = false;
-        startStatusPolling();
-      } catch (err) {
-        showNotice('Unable to reach server: ' + err.message, '');
-      } finally {
-        isSubmitting = false;
+        document.getElementById('dashTxState').textContent = 'Unreachable';
         updateStartButtonState();
       }
     }
 
-    async function stopSourceBroadcast() {
-      showNotice('', '');
-      const stopBtn = document.getElementById('stopBroadcastBtn');
-      stopBtn.disabled = true;
+    function readConfigForm() {
+      return {
+        freq_band: document.getElementById('srcFreqBand').value,
+        tx_power: parseInt(document.getElementById('srcTxPower').value, 10),
+        air_rate: document.getElementById('srcAirRate').value,
+        duty_cycle: parseFloat(document.getElementById('srcDutyCycle').value),
+        chunk_size: parseInt(document.getElementById('srcChunkSize').value, 10),
+        mode: document.getElementById('srcProtocolMode').value,
+        initial_sf: parseInt(document.getElementById('srcInitialSf').value, 10),
+        sf_d2d: parseInt(document.getElementById('srcSfD2d').value, 10),
+        file_bytes: uploadedFile ? uploadedFile.size : 5120,
+      };
+    }
+
+    function renderConfigPreview(preview, profile) {
+      const bar = document.getElementById('srcConfigPreviewBar');
+      if (!preview) return;
+      const maxStr = profile && profile.max_file_bytes ? formatBytes(profile.max_file_bytes) : '--';
+      bar.innerHTML =
+        `<span>DL Rate: <strong>${escapeHtml(preview.dl_rate)}</strong></span>` +
+        `<span>D2D Slots (S): <strong>${escapeHtml(preview.d2d_slots_S)}</strong></span>` +
+        `<span>Superslot: <strong>${escapeHtml(preview.superslot_s)} s</strong></span>` +
+        `<span>DL Airtime: <strong>${escapeHtml(preview.dl_airtime_ms)} ms</strong></span>` +
+        `<span>Max File: <strong>${escapeHtml(maxStr)}</strong></span>`;
+    }
+
+    async function fetchSourceConfig() {
       try {
-        const res = await fetch('/api/source/stop', { method: 'POST' });
-        if (res.status === 401) {
+        const res = await fetch('/api/source/config');
+        if (res.status === 401 || res.status === 403) {
           window.location.href = '/login';
           return;
         }
+        if (!res.ok) return;
+        const data = await res.json();
+        const c = data.config || {};
+        if (c.freq_band) document.getElementById('srcFreqBand').value = c.freq_band;
+        if (c.tx_power !== undefined) document.getElementById('srcTxPower').value = String(c.tx_power);
+        if (c.air_rate !== undefined) document.getElementById('srcAirRate').value = String(c.air_rate);
+        if (c.duty_cycle !== undefined) document.getElementById('srcDutyCycle').value = String(c.duty_cycle);
+        if (c.chunk_size !== undefined) document.getElementById('srcChunkSize').value = String(c.chunk_size);
+        if (c.mode) document.getElementById('srcProtocolMode').value = c.mode;
+        if (c.initial_sf !== undefined) document.getElementById('srcInitialSf').value = String(c.initial_sf);
+        if (c.sf_d2d !== undefined) document.getElementById('srcSfD2d').value = String(c.sf_d2d);
+        if (data.radio_profile) renderProfileSummary(data.radio_profile);
+        if (data.preview) renderConfigPreview(data.preview, data.radio_profile);
+      } catch (e) { }
+    }
+
+    async function previewSourceConfig() {
+      showConfigFeedback('', '');
+      try {
+        const res = await fetch('/api/source/config/preview', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(readConfigForm()),
+        });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          showNotice(data.error || `Could not stop broadcast (HTTP ${res.status}).`, '');
-          await pollStatus();
+          showConfigFeedback(data.error || `Validation failed (HTTP ${res.status}).`, '');
           return;
         }
-        showNotice('', 'Broadcast stopped.');
-        await pollStatus();
+        renderConfigPreview(data.preview, data.radio_profile);
       } catch (err) {
-        showNotice('Unable to reach server: ' + err.message, '');
-        stopBtn.disabled = false;
+        showConfigFeedback('Preview request failed: ' + err.message, '');
       }
     }
 
-    function startStatusPolling() {
-      if (statusPollTimer) clearInterval(statusPollTimer);
-      pollStatus();
-      statusPollTimer = setInterval(pollStatus, 500);
+    async function saveSourceConfig() {
+      showConfigFeedback('', '');
+      const saveBtn = document.getElementById('saveSourceConfigBtn');
+      saveBtn.disabled = true;
+      try {
+        const res = await fetch('/api/source/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(readConfigForm()),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showConfigFeedback(data.error || `Save failed (HTTP ${res.status}).`, '');
+          return;
+        }
+        if (data.radio_profile) renderProfileSummary(data.radio_profile);
+        if (data.preview) renderConfigPreview(data.preview, data.radio_profile);
+        showConfigFeedback('', 'LoRa configuration saved. It will synchronize to Source, Relays, and Receiver before broadcast.');
+        updateStartButtonState();
+      } catch (err) {
+        showConfigFeedback('Save request failed: ' + err.message, '');
+      } finally {
+        saveBtn.disabled = false;
+      }
     }
 
-    function renderResultCard(data) {
-      const card = document.getElementById('resultCard');
-      const titleEl = document.getElementById('resultTitle');
-      const detailEl = document.getElementById('resultDetail');
-
-      if (!data.is_own_broadcast || data.status === 'running' || data.phase === 'IDLE') {
-        card.className = 'result-card';
+    async function startBroadcast() {
+      showError('');
+      if (!uploadedFile) {
+        showError('Please choose a file first.');
         return;
       }
-
-      let durationText = '';
-      if (data.started_at && data.completed_at && data.completed_at >= data.started_at) {
-        durationText = ` in ${(data.completed_at - data.started_at).toFixed(1)}s`;
+      if (!selectedReceiverId) {
+        showError('Please select a destination receiver.');
+        return;
       }
-      const rxLabel = (data.target_receiver && data.target_receiver.label) ? data.target_receiver.label : 'Receiver';
+      const fd = new FormData();
+      fd.append('file', uploadedFile);
+      fd.append('receiver_id', selectedReceiverId);
 
-      if (data.status === 'complete') {
-        card.className = 'result-card visible ok';
-        titleEl.textContent = 'Transmission Complete';
-        detailEl.textContent =
-          `Delivered '${data.filename || 'payload'}' (${formatBytes(data.file_bytes || 0)}) to ${rxLabel}` +
-          `${durationText} • Session #${data.session_id ?? '--'} • ACKs ${data.acks || 0}/${data.total_acks || 0}.`;
-      } else if (data.status === 'error') {
-        card.className = 'result-card visible err';
-        titleEl.textContent = 'Transmission Failed';
-        detailEl.textContent = data.error_message || 'Broadcast ended with an error.';
-      } else if (data.phase === 'STOPPED') {
-        card.className = 'result-card visible warn';
-        titleEl.textContent = 'Transmission Stopped';
-        detailEl.textContent = `Broadcast of '${data.filename || 'payload'}' was stopped by user${durationText}.`;
-      } else {
-        card.className = 'result-card';
+      document.getElementById('startBroadcastBtn').disabled = true;
+      try {
+        const res = await fetch('/api/source/broadcast', { method: 'POST', body: fd });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401 || res.status === 403) {
+          window.location.href = '/login';
+          return;
+        }
+        if (!res.ok) {
+          showError(data.error || `Broadcast failed (HTTP ${res.status}).`);
+          await fetchReceivers();
+          return;
+        }
+        switchSection('status');
+        await pollStatus();
+      } catch (err) {
+        showError('Failed to start broadcast: ' + err.message);
+      } finally {
+        await fetchReceivers();
+      }
+    }
+
+    async function stopBroadcast() {
+      showError('');
+      try {
+        const res = await fetch('/api/source/stop', { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showError(data.error || `Stop failed (HTTP ${res.status}).`);
+          return;
+        }
+        await pollStatus();
+        await fetchReceivers();
+      } catch (err) {
+        showError('Failed to stop broadcast: ' + err.message);
       }
     }
 
@@ -846,67 +1578,85 @@
           window.location.href = '/login';
           return;
         }
-        if (!res.ok) return;
         const data = await res.json();
-
-        const busyEl = document.getElementById('busyBanner');
-        busyEl.classList.toggle('visible', Boolean(data.busy_by_other));
-
-        const phase = data.phase || (data.status ? data.status.toUpperCase() : 'IDLE');
+        const phase = data.phase || 'IDLE';
         const pill = document.getElementById('phasePill');
         pill.className = 'pill ' + (
           data.status === 'complete' ? 'ok' :
-            data.status === 'error' ? 'err' :
-              (data.status === 'running' || data.busy_by_other) ? 'warn' : ''
+          data.status === 'error' ? 'err' :
+          data.status === 'running' || data.status === 'busy' ? 'warn' : ''
         );
         pill.innerHTML = `<span class="dot"></span>${escapeHtml(phase)}`;
 
-        const pct = data.progress || 0;
+        const pct = Number(data.progress || 0);
         document.getElementById('progressFill').style.width = `${pct}%`;
-        document.getElementById('telPct').textContent = `${pct}%`;
+        document.getElementById('progressPct').textContent = `${pct}%`;
+        document.getElementById('progressLabel').textContent =
+          data.busy_by_other ? 'Another user is currently broadcasting' :
+          data.status === 'running' ? `Transmitting ${data.filename || ''}...` :
+          data.status === 'complete' ? 'Transmission complete' :
+          data.status === 'error' ? 'Transmission failed' : 'Waiting for broadcast';
 
-        if (data.is_own_broadcast) {
-          const fname = data.filename || '--';
-          const fsize = data.file_bytes ? ` (${formatBytes(data.file_bytes)})` : '';
-          document.getElementById('telFile').textContent = `${fname}${fsize}`;
-          document.getElementById('telReceiver').textContent =
-            (data.target_receiver && data.target_receiver.label) ? data.target_receiver.label : '--';
-          document.getElementById('telSession').textContent =
-            (data.session_id !== null && data.session_id !== undefined) ? `#${data.session_id}` : '--';
-          document.getElementById('telAcks').textContent = `${data.acks || 0} / ${data.total_acks || 0}`;
+        document.getElementById('statSession').textContent = data.session_id ? `#${data.session_id}` : '--';
+        document.getElementById('statAcks').textContent = `${data.acks || 0} / ${data.total_acks || 0}`;
+        document.getElementById('statReceiver').textContent =
+          data.target_receiver ? data.target_receiver.label : '--';
+        document.getElementById('statFile').textContent =
+          data.filename ? `${data.filename} (${formatBytes(data.file_bytes)})` : '--';
+
+        document.getElementById('dashPhaseVal').textContent = phase;
+        document.getElementById('dashAckSub').textContent = `ACKs: ${data.acks || 0} / ${data.total_acks || 0}`;
+
+        document.getElementById('stopBroadcastBtn').disabled = !Boolean(data.can_stop);
+
+        const rc = document.getElementById('resultCard');
+        const rt = document.getElementById('resultTitle');
+        const rd = document.getElementById('resultDetail');
+        if (data.status === 'complete') {
+          rc.className = 'result-card visible ok';
+          rt.textContent = 'Broadcast Completed Successfully';
+          rd.textContent = `Session #${data.session_id} delivered ${data.filename} with ${data.acks}/${data.total_acks} ACKs.`;
+        } else if (data.status === 'error') {
+          rc.className = 'result-card visible err';
+          rt.textContent = 'Broadcast Failed';
+          rd.textContent = data.error_message || 'Transmission exited with an error. Check logs for details.';
+        } else if (data.busy_by_other) {
+          rc.className = 'result-card visible warn';
+          rt.textContent = 'Channel Busy';
+          rd.textContent = 'Another broadcast is currently active. Please wait until it finishes.';
         } else {
-          document.getElementById('telFile').textContent = '--';
-          document.getElementById('telReceiver').textContent = '--';
-          document.getElementById('telSession').textContent = '--';
-          document.getElementById('telAcks').textContent = '0 / 0';
+          rc.className = 'result-card';
         }
 
-        renderResultCard(data);
-
-        broadcastActive = data.status === 'running';
-        busyByOther = Boolean(data.busy_by_other);
-        txBusy = broadcastActive || busyByOther;
-        updateStartButtonState();
-        document.getElementById('stopBroadcastBtn').disabled = !data.can_stop;
-
-        if (broadcastActive || busyByOther) {
-          if (!statusPollTimer) {
-            statusPollTimer = setInterval(pollStatus, 500);
-          }
-        } else {
-          if (statusPollTimer) {
-            clearInterval(statusPollTimer);
-            statusPollTimer = null;
-          }
+        const logBox = document.getElementById('sourceLogOutput');
+        if (Array.isArray(data.logs) && data.logs.length) {
+          logBox.textContent = data.logs.join('\n');
+          logBox.scrollTop = logBox.scrollHeight;
         }
-      } catch (err) { }
+      } catch (e) { }
     }
 
-    // Boot
-    updateStartButtonState();
-    fetchReceivers();
-    setInterval(fetchReceivers, 4000);
-    pollStatus();
+    async function refreshAllSource() {
+      await Promise.all([fetchReceivers(), fetchSourceConfig(), pollStatus()]);
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeMobileSidebar();
+    });
+
+    try {
+      if (localStorage.getItem('loramesh_source_sidebar_collapsed') === '1') {
+        const sb = document.getElementById('sourceSidebar');
+        const btn = document.getElementById('sidebarCollapseBtn');
+        if (sb) sb.classList.add('collapsed');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+      }
+    } catch (e) { }
+
+    const initialSection = (window.location.hash || '').replace(/^#/, '');
+    switchSection(VALID_SECTIONS.includes(initialSection) ? initialSection : 'dashboard');
+    refreshAllSource();
+    setInterval(() => { fetchReceivers(); pollStatus(); }, 2500);
   </script>
 </body>
 

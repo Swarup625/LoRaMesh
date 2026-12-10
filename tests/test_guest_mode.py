@@ -1,4 +1,4 @@
-"""Tests for public read-only Guest Demo Mode (/guest) and RBAC isolation."""
+"""Tests for public read-only Guest Demo Mode (/guest, /guest/*) and RBAC isolation."""
 
 from collections import Counter
 from html.parser import HTMLParser
@@ -101,12 +101,10 @@ class GuestDemoModeTestCase(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         rendered = r.get_data(as_text=True)
 
-        # Must never talk to Pi agents or spawn protocol scripts
         mock_get.assert_not_called()
         mock_post.assert_not_called()
         mock_popen.assert_not_called()
 
-        # Required demo labels, architecture, config, telemetry & login link
         for needle in (
             "DEMO MODE &mdash; SIMULATED DATA",
             "Source &rarr; Relay Nodes &rarr; Receiver",
@@ -122,7 +120,6 @@ class GuestDemoModeTestCase(unittest.TestCase):
         ):
             self.assertIn(needle, rendered)
 
-        # Must contain zero upload inputs, forms, or protected API URLs
         for forbidden in (
             'type="file"',
             "<form",
@@ -135,74 +132,21 @@ class GuestDemoModeTestCase(unittest.TestCase):
         ):
             self.assertNotIn(forbidden, rendered, f"Unexpected token in guest_dashboard.html: {forbidden}")
 
-        # HTML integrity: unique IDs, balanced tags, valid JS getElementById targets
-        void_tags = {
-            "area", "base", "br", "col", "embed", "hr", "img",
-            "input", "link", "meta", "param", "source", "track", "wbr",
-        }
-
-        class IntegrityParser(HTMLParser):
-            def __init__(self):
-                super().__init__()
-                self.ids = []
-                self.stack = []
-                self.errors = []
-
-            def handle_startendtag(self, tag, attrs):
-                ln = self.getpos()[0]
-                for k, v in attrs:
-                    if k == "id":
-                        self.ids.append((v, ln))
-
-            def handle_starttag(self, tag, attrs):
-                ln = self.getpos()[0]
-                for k, v in attrs:
-                    if k == "id":
-                        self.ids.append((v, ln))
-                if tag not in void_tags:
-                    self.stack.append((tag, ln))
-
-            def handle_endtag(self, tag):
-                if tag in void_tags:
-                    return
-                ln = self.getpos()[0]
-                if not self.stack:
-                    self.errors.append(f"Unexpected </{tag}> at line {ln}")
-                    return
-                top_tag, top_ln = self.stack[-1]
-                if top_tag == tag:
-                    self.stack.pop()
-                else:
-                    self.errors.append(
-                        f"Mismatched </{tag}> at line {ln}, expected </{top_tag}> (line {top_ln})"
-                    )
-
-        parser = IntegrityParser()
-        parser.feed(rendered)
-        counts = Counter(i for i, _ in parser.ids)
-        self.assertEqual({k: v for k, v in counts.items() if v > 1}, {})
-        self.assertEqual(parser.errors, [])
-        self.assertEqual(parser.stack, [])
-
-        js_ids = set(re.findall(r"""getElementById\(['"]([^'"]+)['"]\)""", rendered))
+        js_ids = _assert_html_integrity(self, rendered)
         self.assertGreater(len(js_ids), 3)
-        self.assertEqual(sorted(js_ids - set(counts.keys())), [])
 
     def test_guest_is_blocked_from_all_portals_apis_and_mutations(self):
         c = self.flask_app.test_client()
         self.assertEqual(c.get("/guest").status_code, 200)
 
-        # /guest is strictly read-only
         tok = c.get("/api/csrf-token").json["csrf_token"]
         self.assertEqual(c.post("/guest", headers={"X-CSRFToken": tok}).status_code, 405)
 
-        # Guest cannot access any role portal
         for portal in ("/admin", "/source", "/receiver"):
             r = c.get(portal)
             self.assertEqual(r.status_code, 302, portal)
             self.assertIn("/login", r.headers["Location"])
 
-        # Guest cannot read any protected API
         for path in (
             "/api/me",
             "/api/nodes",
@@ -211,10 +155,13 @@ class GuestDemoModeTestCase(unittest.TestCase):
             "/api/admin/users",
             "/api/source/receivers",
             "/api/source/status",
+            "/api/source/config",
+            "/api/receiver/status",
+            "/api/receiver/files",
+            "/api/receiver/download",
         ):
             self.assertEqual(c.get(path).status_code, 401, path)
 
-        # Guest cannot perform uploads, user creation, config edits, sim control, or broadcasts
         blocked_writes = [
             ("post", "/api/admin/users", {"json": {"username": "hack", "role": "source", "password": "Password123"}}),
             ("post", "/api/nodes", {"json": {"driver": "e22"}}),
@@ -224,6 +171,7 @@ class GuestDemoModeTestCase(unittest.TestCase):
             ("post", "/api/preview", {"json": {"duty_cycle": 10}}),
             ("post", "/api/broadcast", {"data": {"file": (io.BytesIO(b"x"), "a.bin")}}),
             ("post", "/api/stop", {}),
+            ("post", "/api/source/config", {"json": {"duty_cycle": 5}}),
             ("post", "/api/source/broadcast", {"data": {"file": (io.BytesIO(b"x"), "a.bin"), "receiver_id": "2"}}),
             ("post", "/api/source/stop", {}),
         ]
@@ -231,17 +179,12 @@ class GuestDemoModeTestCase(unittest.TestCase):
             r = getattr(c, method)(path, headers={"X-CSRFToken": tok}, **kw)
             self.assertEqual(r.status_code, 401, (method, path))
 
-        # Guest also blocked from Receiver APIs
-        for rx_path in ("/api/receiver/status", "/api/receiver/files", "/api/receiver/download"):
-            self.assertEqual(c.get(rx_path).status_code, 401, rx_path)
-
     @patch("app.subprocess.Popen")
     @patch("app.requests.post")
     @patch("app.requests.get")
     def test_portal_selection_page_and_three_guest_previews(self, mock_get, mock_post, mock_popen):
         c = self.flask_app.test_client()
 
-        # 1. Portal selection page at /
         r_root = c.get("/")
         self.assertEqual(r_root.status_code, 200)
         root_html = r_root.get_data(as_text=True)
@@ -261,7 +204,6 @@ class GuestDemoModeTestCase(unittest.TestCase):
             self.assertIn(needle, root_html)
         _assert_html_integrity(self, root_html)
 
-        # 2. Three separate read-only guest previews
         preview_specs = [
             (
                 "/guest/admin",
@@ -325,7 +267,6 @@ class GuestDemoModeTestCase(unittest.TestCase):
             for bad in forbidden_tokens:
                 self.assertNotIn(bad, body, (route, bad))
             _assert_html_integrity(self, body)
-            # Strictly GET-only
             self.assertEqual(c.post(route, headers={"X-CSRFToken": tok}).status_code, 405, route)
 
         mock_get.assert_not_called()
@@ -361,7 +302,6 @@ class GuestDemoModeTestCase(unittest.TestCase):
             self.assertEqual(r.status_code, 302)
             self.assertEqual(r.headers["Location"], expected_home)
 
-        # External, malformed & cross-role redirect attempts must be rejected for all roles
         bad_targets = (
             "https://evil.example",
             "//evil.example",
@@ -394,7 +334,6 @@ class GuestDemoModeTestCase(unittest.TestCase):
                 self.assertEqual(r.headers["Location"], expected_home, (username, bad_next))
 
     def test_html_integrity_checker_extracts_js_ids_and_detects_missing_id(self):
-        # Verify real getElementById references are extracted from rendered guest pages
         c = self.flask_app.test_client()
         admin_html = c.get("/guest/admin").get_data(as_text=True)
         admin_js_ids = _assert_html_integrity(self, admin_html)
@@ -404,14 +343,12 @@ class GuestDemoModeTestCase(unittest.TestCase):
         guest_js_ids = _assert_html_integrity(self, guest_html)
         self.assertGreater(len(guest_js_ids), 3)
 
-        # Verify both single-quoted and double-quoted getElementById calls are extracted
         valid_sample = (
             '<div id="presentA"></div><div id="presentB"></div>'
             "<script>document.getElementById('presentA'); document.getElementById(\"presentB\");</script>"
         )
         self.assertEqual(_assert_html_integrity(self, valid_sample), {"presentA", "presentB"})
 
-        # Verify a deliberately missing HTML ID is caught by the integrity checker
         broken_sample = (
             '<div id="presentA"></div>'
             "<script>document.getElementById('presentA'); document.getElementById('missingTarget');</script>"

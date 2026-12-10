@@ -298,53 +298,29 @@
       font-family: var(--mono);
       font-size: 0.88rem;
       font-weight: 700;
-      color: var(--accent);
+      color: var(--text);
     }
 
-    .telemetry-stats {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      gap: 10px;
-      font-size: 0.84rem;
-    }
-
-    .progress-wrap {
+    .progress-bar {
+      width: 100%;
+      height: 12px;
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 999px;
-      height: 14px;
       overflow: hidden;
     }
 
     .progress-fill {
       height: 100%;
       width: 100%;
-      background: linear-gradient(90deg, #38bdf8, #22c55e);
-      transition: width 0.35s ease;
+      background: linear-gradient(90deg, var(--accent), var(--green));
+      transition: width 0.3s ease;
     }
 
-    .tabs {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-
-    .tab-btn {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      color: var(--muted);
-      padding: 5px 11px;
-      border-radius: 6px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    .tab-btn.active {
-      background: var(--surface-2);
-      color: var(--accent);
-      border-color: var(--accent);
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
     }
 
     pre.log-box {
@@ -418,8 +394,8 @@
       <div class="nodes-grid">
         <div class="node-card">
           <div class="node-top">
-            <span class="node-title">TX Gateway (Source)</span>
-            <span class="pill ok"><span class="dot"></span>Simulated Ready</span>
+            <span class="node-title">Source TX Gateway</span>
+            <span class="pill ok"><span class="dot"></span>TX Ready</span>
           </div>
           <div class="node-meta">ROLE: SOURCE &bull; RAPTOR ENCODER</div>
           <div style="font-size:0.79rem; color:var(--muted);">Downlink SF7 (4.8 kbps) &bull; Duty Cycle 10%</div>
@@ -492,119 +468,82 @@
             <span class="spec-val">RFC 5053 Raptor</span>
           </div>
         </div>
-        <div style="font-size:0.8rem; color:var(--muted);">
-          Sign in as an Administrator to modify live radio parameters or manage Raspberry Pi nodes, or sign in as a Source user to upload and broadcast real files.
-        </div>
       </section>
 
-      <!-- Sample Transfer Progress, ACKs & Logs -->
-      <section class="card" id="guestTelemetrySection">
+      <!-- Sample Transfer Progress & Logs -->
+      <section class="card" id="guestTransferSection">
         <div class="card-header">
           <h2>Sample Transfer Progress &amp; Logs</h2>
-          <div style="display:flex; gap:8px; align-items:center;">
-            <span id="demoPhasePill" class="pill ok"><span class="dot"></span>COMPLETE</span>
-            <button type="button" id="replayDemoBtn" class="btn" style="padding:5px 10px; font-size:0.78rem;" onclick="replayDemo()">Replay Demo</button>
+          <div class="header-controls">
+            <span id="guestPhasePill" class="pill ok"><span class="dot"></span>COMPLETE</span>
+            <button type="button" id="guestReplayBtn" class="btn" onclick="replayDemo()">Replay Sample</button>
           </div>
         </div>
 
-        <div class="telemetry-stats">
-          <span>File: <strong id="demoFile">firmware_demo_5kb.bin</strong></span>
-          <span>Session: <strong id="demoSession">#42</strong></span>
-          <span>ACKs: <strong id="demoAcks">3 / 3</strong></span>
-          <span>Progress: <strong id="demoPct">100%</strong></span>
+        <div class="stats-row">
+          <div class="spec-item">
+            <span class="spec-label">Payload</span>
+            <span class="spec-val">firmware_v2.4.bin</span>
+          </div>
+          <div class="spec-item">
+            <span class="spec-label">Progress</span>
+            <span id="guestProgressPct" class="spec-val">100%</span>
+          </div>
+          <div class="spec-item">
+            <span class="spec-label">ACKs</span>
+            <span id="guestAcksVal" class="spec-val">3 / 3</span>
+          </div>
         </div>
 
-        <div class="progress-wrap">
-          <div id="demoProgressFill" class="progress-fill"></div>
+        <div class="progress-bar">
+          <div id="guestProgressFill" class="progress-fill"></div>
         </div>
 
-        <div class="tabs" id="demoLogTabs">
-          <button type="button" class="tab-btn active" data-tab="tx" onclick="selectDemoLog('tx')">TX Source</button>
-          <button type="button" class="tab-btn" data-tab="relay" onclick="selectDemoLog('relay')">Relay Node-1</button>
-          <button type="button" class="tab-btn" data-tab="rx" onclick="selectDemoLog('rx')">Receiver Node</button>
-        </div>
-        <pre id="demoLogOutput" class="log-box"></pre>
+        <pre id="guestLogOutput" class="log-box">[14:20:41 source] SETUP 1/3 sent, session 42, 2458 bytes
+[14:20:44 relay ED0] batch 0 DECODED at superslot 14; starting D2D repair
+[14:20:47 relay ED1] batch 0 DECODED at superslot 15; forwarding D2D symbols
+[14:20:50 receiver ED2] batch 0 DECODED at superslot 24 from 22 symbols
+[14:20:50 receiver ED2] update written to update_session42_receiver.bin, SHA-256 check OK
+[14:20:52 source] all 3 EDs updated; broadcast COMPLETE</pre>
       </section>
     </div>
   </div>
 
   <script>
-    // Purely static client-side demo data — zero API calls, zero hardware access.
-    const DEMO_LOGS = {
-      tx: [
-        '[14:20:01 source] file firmware_demo_5kb.bin: 5120 bytes -> 1 batch(es), K per batch = [103], session 42',
-        '[14:20:02 source] SETUP 1/3 sent, session starts in 3.6 s',
-        '[14:20:04 source] SETUP 3/3 sent, session starts in 1.2 s',
-        '[14:20:06 source] DL n=0 batch=0 esi=0 SF7 (4.8k) t=0.0 s, acks=0/3',
-        '[14:20:42 source] DL n=100 batch=0 esi=100 SF7 (4.8k) t=36.1 s, acks=0/3',
-        '[14:20:45 source] ED 0 marked updated for batch 0 at t=39.2 s',
-        '[14:20:46 source] ED 1 marked updated for batch 0 at t=40.1 s',
-        '[14:20:51 source] ED 2 marked updated for batch 0 at t=45.4 s',
-        '[14:20:51 source] all 3 EDs updated: stopping',
-        '[14:20:51 source] done. session 45.4 s, 118 DL frames (DEMO SIMULATED)'
-      ],
-      relay: [
-        '[14:20:02 relay ED0] SETUP: session 42, 5120 bytes, session starts in 3.6 s',
-        '[14:20:24 relay ED0] superslot 50: symbols [51] / K [103], D2D heard 0',
-        '[14:20:44 relay ED0] batch 0 DECODED at t=38.4 s (superslot 105) from 105 symbols; beta=0 eta=0.000 -> N_D2D=12',
-        '[14:20:45 relay ED0] sent D2D n=106 superslot 1/3 batch 0 esi 10000',
-        '[14:20:46 relay ED0] sent D2D n=107 superslot 0/3 batch 0 esi 10001',
-        '[14:20:55 relay ED0] update written to update_session42_relay.bin, SHA-256 check OK'
-      ],
-      rx: [
-        '[14:20:02 receiver ED2] SETUP: session 42, 5120 bytes, session starts in 3.6 s',
-        '[14:20:24 receiver ED2] superslot 50: symbols [26] / K [103], D2D heard 0',
-        '[14:20:46 receiver ED2] superslot 107: symbols [79] / K [103], D2D heard 24',
-        '[14:20:50 receiver ED2] batch 0 DECODED at t=44.8 s (superslot 116) from 106 symbols; beta=2 eta=0.800 -> N_D2D=10',
-        '[14:20:50 receiver ED2] update written to update_session42_receiver.bin, SHA-256 check OK',
-        '[14:20:51 receiver ED2] sent D2D n=117 superslot 2/3 batch 0 esi 10050'
-      ]
-    };
-
     const DEMO_STEPS = [
-      { phase: 'SETUP 1/3', cls: 'warn', pct: 10, acks: '0 / 3' },
-      { phase: 'BROADCASTING', cls: 'warn', pct: 48, acks: '0 / 3' },
-      { phase: 'BROADCASTING', cls: 'warn', pct: 76, acks: '2 / 3' },
-      { phase: 'FINALIZING', cls: 'warn', pct: 95, acks: '3 / 3' },
-      { phase: 'COMPLETE', cls: 'ok', pct: 100, acks: '3 / 3' }
+      { phase: 'SETUP 1/3', pct: 15, acks: '0 / 3', line: '[14:20:41 source] SETUP 1/3 sent, session 42, 2458 bytes' },
+      { phase: 'BROADCASTING', pct: 48, acks: '1 / 3', line: '[14:20:44 relay ED0] batch 0 DECODED at superslot 14; starting D2D repair' },
+      { phase: 'D2D COOPERATION', pct: 76, acks: '2 / 3', line: '[14:20:47 relay ED1] batch 0 DECODED at superslot 15; forwarding D2D symbols' },
+      { phase: 'COMPLETE', pct: 100, acks: '3 / 3', line: '[14:20:50 receiver ED2] update written to update_session42_receiver.bin, SHA-256 check OK\n[14:20:52 source] all 3 EDs updated; broadcast COMPLETE' },
     ];
-
-    let activeDemoTab = 'tx';
     let replayTimer = null;
-
-    function selectDemoLog(tab) {
-      activeDemoTab = DEMO_LOGS[tab] ? tab : 'tx';
-      document.querySelectorAll('#demoLogTabs .tab-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.tab === activeDemoTab);
-      });
-      document.getElementById('demoLogOutput').textContent = DEMO_LOGS[activeDemoTab].join('\n');
-    }
-
-    function applyDemoStep(step) {
-      const pill = document.getElementById('demoPhasePill');
-      pill.className = `pill ${step.cls}`;
-      pill.innerHTML = `<span class="dot"></span>${step.phase}`;
-      document.getElementById('demoProgressFill').style.width = `${step.pct}%`;
-      document.getElementById('demoPct').textContent = `${step.pct}%`;
-      document.getElementById('demoAcks').textContent = step.acks;
-    }
 
     function replayDemo() {
       if (replayTimer) clearInterval(replayTimer);
+      const pill = document.getElementById('guestPhasePill');
+      const fill = document.getElementById('guestProgressFill');
+      const pct = document.getElementById('guestProgressPct');
+      const acks = document.getElementById('guestAcksVal');
+      const logs = document.getElementById('guestLogOutput');
       let idx = 0;
-      applyDemoStep(DEMO_STEPS[0]);
-      replayTimer = setInterval(() => {
+      logs.textContent = '';
+      function tick() {
+        const step = DEMO_STEPS[idx];
+        pill.className = step.pct === 100 ? 'pill ok' : 'pill warn';
+        pill.innerHTML = `<span class="dot"></span>${step.phase}`;
+        fill.style.width = `${step.pct}%`;
+        pct.textContent = `${step.pct}%`;
+        acks.textContent = step.acks;
+        logs.textContent += (logs.textContent ? '\n' : '') + step.line;
         idx += 1;
         if (idx >= DEMO_STEPS.length) {
           clearInterval(replayTimer);
           replayTimer = null;
-          return;
         }
-        applyDemoStep(DEMO_STEPS[idx]);
-      }, 550);
+      }
+      tick();
+      replayTimer = setInterval(tick, 650);
     }
-
-    selectDemoLog('tx');
   </script>
 </body>
 

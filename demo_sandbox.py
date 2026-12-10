@@ -19,6 +19,7 @@ from auth import (
     _validate_password,
     _validate_username,
 )
+from lora_config import AIR_RATE_STR, BAND_CHANNELS, POWER_MAP, build_runtime_config, preview_schedule
 
 SAMPLE_DEMO_PAYLOAD = (
     b"LORAMESH_DEMO_SAMPLE_SIMULATED_FILE\n"
@@ -63,6 +64,17 @@ class _DemoSessionState:
         ]
         self.driver = "sim"
         self.sim_running = True
+        self.radio_cfg = {
+            "driver": "sim",
+            "freq_band": "IN865",
+            "tx_power": 22,
+            "air_rate": "4.8",
+            "duty_cycle": 1.0,
+            "chunk_size": 50,
+            "mode": "d2d",
+            "sf_d2d": 10,
+            "initial_sf": 7,
+        }
         self.nodes = [
             {
                 "id": 1,
@@ -299,6 +311,96 @@ class DemoSandboxManager:
                 "demo_mode": True,
             }
 
+    # --- Source LoRa Config (Simulated) ---
+    def _build_demo_radio_payload(self, st, overrides=None, save=False):
+        flat = copy.deepcopy(st.radio_cfg)
+        body = overrides if isinstance(overrides, dict) else {}
+        freq_band = str(body.get("freq_band", flat["freq_band"])).strip().upper()
+        if freq_band not in BAND_CHANNELS:
+            return None, f"Invalid freq_band '{freq_band}'."
+        try:
+            tx_power = int(body.get("tx_power", flat["tx_power"]))
+        except (TypeError, ValueError):
+            return None, "tx_power must be an integer."
+        if tx_power not in POWER_MAP:
+            return None, "Invalid tx_power."
+        air_rate = str(body.get("air_rate", flat["air_rate"])).strip().lower().rstrip("k")
+        if air_rate not in AIR_RATE_STR:
+            return None, f"Invalid air_rate '{air_rate}'."
+        try:
+            duty_cycle = float(body.get("duty_cycle", flat["duty_cycle"]))
+            chunk_size = int(body.get("chunk_size", flat["chunk_size"]))
+            sf_d2d = int(body.get("sf_d2d", flat["sf_d2d"]))
+            initial_sf = int(body.get("initial_sf", flat["initial_sf"]))
+        except (TypeError, ValueError):
+            return None, "Invalid numeric LoRa parameter."
+        mode = str(body.get("mode", flat["mode"])).strip().lower()
+        if not (0.5 <= duty_cycle <= 100.0) or not (16 <= chunk_size <= 240) or mode not in ("d2d", "ack"):
+            return None, "LoRa parameter out of valid range."
+        if not (7 <= sf_d2d <= 12) or not (7 <= initial_sf <= 12):
+            return None, "SF values must be between 7 and 12."
+
+        nested = build_runtime_config({
+            "freq_band": freq_band,
+            "tx_power": tx_power,
+            "air_rate": air_rate,
+            "duty_cycle": duty_cycle,
+            "chunk_size": chunk_size,
+            "mode": mode,
+            "sf_d2d": sf_d2d,
+            "initial_sf": initial_sf,
+            "driver": st.driver,
+        })
+        sched = preview_schedule(nested, file_bytes=5120)
+        if mode == "d2d" and sched["d2d_slots_S"] < 1:
+            return None, f"Duty cycle ({duty_cycle}%) leaves S_D2D = 0 slots at {sched['dl_rate']}."
+        new_flat = {
+            "driver": st.driver,
+            "freq_band": freq_band,
+            "tx_power": POWER_MAP[tx_power],
+            "air_rate": air_rate,
+            "duty_cycle": duty_cycle,
+            "chunk_size": chunk_size,
+            "mode": mode,
+            "sf_d2d": sf_d2d,
+            "initial_sf": initial_sf,
+        }
+        if save:
+            st.radio_cfg = new_flat
+        profile = {
+            "driver": st.driver,
+            "freq_band": freq_band,
+            "tx_power_dbm": POWER_MAP[tx_power],
+            "dl_rate": AIR_RATE_STR[air_rate],
+            "d2d_rate": nested["radio"]["sf_to_air_rate"].get(str(sf_d2d), "1.2k"),
+            "duty_cycle_percent": duty_cycle,
+            "fragment_bytes_b": chunk_size,
+            "batches_nu": 1,
+            "mode": mode,
+            "max_file_bytes": 8192 * chunk_size,
+        }
+        return {"config": new_flat, "radio_profile": profile, "preview": sched, "demo_mode": True}, None
+
+    def get_source_config(self, demo_sid):
+        with self._lock:
+            st = self._get(demo_sid)
+            payload, _ = self._build_demo_radio_payload(st)
+            return payload
+
+    def preview_source_config(self, demo_sid, body):
+        with self._lock:
+            st = self._get(demo_sid)
+            return self._build_demo_radio_payload(st, overrides=body, save=False)
+
+    def save_source_config(self, demo_sid, body):
+        with self._lock:
+            st = self._get(demo_sid)
+            payload, err = self._build_demo_radio_payload(st, overrides=body, save=True)
+            if err:
+                return None, err
+            payload["status"] = "saved"
+            return payload, None
+
     # --- Broadcast & Logs (Simulated) ---
     def start_broadcast(self, demo_sid, filename, file_bytes, receiver_id=None, actor=None):
         with self._lock:
@@ -412,10 +514,13 @@ class DemoSandboxManager:
                 for n in st.nodes
                 if n["role"] == "receiver" and n.get("enabled", True)
             ]
+            cfg_payload, _ = self._build_demo_radio_payload(st)
             return {
                 "driver": st.driver,
                 "tx_ready": True,
                 "tx_busy": False,
+                "active_relays_count": len([n for n in st.nodes if n["role"] == "relay" and n.get("enabled", True)]),
+                "radio_profile": cfg_payload["radio_profile"],
                 "receivers": receivers,
                 "demo_mode": True,
             }
@@ -435,6 +540,7 @@ class DemoSandboxManager:
                 "target_receiver": copy.deepcopy(st.target_receiver),
                 "initiated_by": st.initiated_by["username"] if st.initiated_by else "demo_source",
                 "is_owner": True,
+                "can_stop": st.status == "running",
                 "started_at": st.started_at,
                 "completed_at": st.completed_at,
                 "error_message": st.error_message,

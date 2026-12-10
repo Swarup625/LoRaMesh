@@ -53,9 +53,11 @@ from auth import (
 )
 from demo_sandbox import DemoSandboxManager
 from lora_config import (
+    AIR_RATE_STR,
     BAND_CHANNELS,
     BASE_DIR,
     BASE_CONFIG,
+    POWER_MAP,
     build_runtime_config,
     load_nodes_config,
     preview_schedule,
@@ -1044,6 +1046,164 @@ def api_broadcast():
     )
 
 
+def _extract_flat_radio_config(cfg):
+    """Return flat editable radio/protocol fields from a nested runtime_config dict."""
+    p = cfg["protocol"]
+    r = cfg["radio"]
+    channel = int(r.get("channel", 16))
+    dl_rate = str(r.get("sf_to_air_rate", {}).get(str(p.get("L", 7)), "4.8k"))
+    air_rate_num = dl_rate.rstrip("k")
+    return {
+        "driver": r.get("driver", "sim"),
+        "freq_band": _CHANNEL_TO_BAND.get(channel, "IN865"),
+        "tx_power": int(r.get("tx_power_dbm", 22)),
+        "air_rate": air_rate_num,
+        "duty_cycle": float(p.get("duty_cycle_percent", 1.0)),
+        "chunk_size": int(p.get("fragment_bytes_b", 50)),
+        "mode": p.get("mode", "d2d"),
+        "sf_d2d": int(p.get("SF_D2D", 10)),
+        "initial_sf": int(p.get("L", 7)),
+    }
+
+
+def _validate_and_build_source_config(body):
+    """Validate Source-editable LoRa/D2D settings while locking Admin-owned driver & nodes."""
+    if not isinstance(body, dict):
+        return None, None, "Invalid JSON request body."
+
+    current_cfg = _load_admin_runtime_config()
+    flat = _extract_flat_radio_config(current_cfg)
+
+    freq_band = str(body.get("freq_band", flat["freq_band"])).strip().upper()
+    if freq_band not in BAND_CHANNELS:
+        return None, None, f"Invalid freq_band '{freq_band}'. Allowed: {', '.join(BAND_CHANNELS)}."
+
+    try:
+        tx_power = int(body.get("tx_power", flat["tx_power"]))
+    except (TypeError, ValueError):
+        return None, None, "tx_power must be an integer."
+    if tx_power not in POWER_MAP:
+        return None, None, "Invalid tx_power. Allowed: 22, 17, 14, 13, 10 dBm."
+
+    air_rate_raw = str(body.get("air_rate", flat["air_rate"])).strip().lower().rstrip("k")
+    if air_rate_raw not in AIR_RATE_STR:
+        return None, None, f"Invalid air_rate '{air_rate_raw}'. Allowed: {', '.join(AIR_RATE_STR)}."
+
+    try:
+        duty_cycle = float(body.get("duty_cycle", flat["duty_cycle"]))
+    except (TypeError, ValueError):
+        return None, None, "duty_cycle must be a number."
+    if not (0.5 <= duty_cycle <= 100.0):
+        return None, None, "duty_cycle must be between 0.5 and 100.0%."
+
+    try:
+        chunk_size = int(body.get("chunk_size", flat["chunk_size"]))
+    except (TypeError, ValueError):
+        return None, None, "chunk_size must be an integer."
+    if not (16 <= chunk_size <= 240):
+        return None, None, "chunk_size must be between 16 and 240 bytes."
+
+    mode = str(body.get("mode", flat["mode"])).strip().lower()
+    if mode not in ("d2d", "ack"):
+        return None, None, "mode must be 'd2d' or 'ack'."
+
+    try:
+        sf_d2d = int(body.get("sf_d2d", flat["sf_d2d"]))
+    except (TypeError, ValueError):
+        return None, None, "sf_d2d must be an integer."
+    if not (7 <= sf_d2d <= 12):
+        return None, None, "sf_d2d must be between 7 and 12."
+
+    try:
+        initial_sf = int(body.get("initial_sf", flat["initial_sf"]))
+    except (TypeError, ValueError):
+        return None, None, "initial_sf must be an integer."
+    if not (7 <= initial_sf <= 12):
+        return None, None, "initial_sf must be between 7 and 12."
+
+    try:
+        file_bytes = int(body.get("file_bytes", 5120) or 5120)
+    except (TypeError, ValueError):
+        file_bytes = 5120
+    file_bytes = max(1, file_bytes)
+
+    all_nodes = ORCH.nodes_cfg.get("nodes", [])
+    enabled_relays = [n for n in all_nodes if n["role"] == "relay" and bool(n.get("enabled", True))]
+    n_ed = max(1, len(enabled_relays) + 1)
+
+    # Lock driver to Admin's active nodes_cfg driver so Source cannot switch hardware/sim.
+    active_driver = ORCH.nodes_cfg.get("driver", "sim")
+    new_cfg = build_runtime_config({
+        "freq_band": freq_band,
+        "tx_power": tx_power,
+        "air_rate": air_rate_raw,
+        "duty_cycle": duty_cycle,
+        "chunk_size": chunk_size,
+        "mode": mode,
+        "sf_d2d": sf_d2d,
+        "initial_sf": initial_sf,
+        "n_ed": n_ed,
+        "driver": active_driver,
+    })
+    # Preserve Admin-managed non-editable radio/sim fields (uart_device, sim loss, etc.)
+    new_cfg["radio"]["uart_device"] = current_cfg["radio"].get("uart_device", new_cfg["radio"]["uart_device"])
+    new_cfg["sim"] = copy.deepcopy(current_cfg.get("sim", new_cfg["sim"]))
+
+    sched = preview_schedule(new_cfg, file_bytes=file_bytes)
+    if mode == "d2d" and sched["d2d_slots_S"] < 1:
+        return None, None, (
+            f"Duty cycle ({duty_cycle}%) leaves S_D2D = 0 slots at {sched['dl_rate']}. "
+            "Lower the duty cycle or increase the air rate for D2D cooperation."
+        )
+    return new_cfg, sched, None
+
+
+@app.get("/api/source/config")
+@role_required("source")
+def api_source_get_config():
+    cfg = _load_admin_runtime_config()
+    flat = _extract_flat_radio_config(cfg)
+    sched = preview_schedule(cfg, file_bytes=5120)
+    return jsonify({
+        "config": flat,
+        "radio_profile": _summarize_radio_profile(cfg),
+        "preview": sched,
+    }), 200
+
+
+@app.route("/api/source/config", methods=["POST", "PUT"])
+@role_required("source")
+def api_source_save_config():
+    if ORCH.is_running():
+        return jsonify({"error": "Cannot modify LoRa configuration while a broadcast is in progress."}), 409
+    body = request.get_json(silent=True)
+    new_cfg, sched, err = _validate_and_build_source_config(body)
+    if err:
+        return jsonify({"error": err}), 400
+    with open(RUNTIME_CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump(new_cfg, f, indent=2)
+    return jsonify({
+        "status": "saved",
+        "config": _extract_flat_radio_config(new_cfg),
+        "radio_profile": _summarize_radio_profile(new_cfg),
+        "preview": sched,
+    }), 200
+
+
+@app.post("/api/source/config/preview")
+@role_required("source")
+def api_source_preview_config():
+    body = request.get_json(silent=True)
+    new_cfg, sched, err = _validate_and_build_source_config(body)
+    if err:
+        return jsonify({"error": err}), 400
+    return jsonify({
+        "config": _extract_flat_radio_config(new_cfg),
+        "radio_profile": _summarize_radio_profile(new_cfg),
+        "preview": sched,
+    }), 200
+
+
 @app.get("/api/source/receivers")
 @role_required("source")
 def api_source_receivers():
@@ -1781,6 +1941,32 @@ def api_demo_admin_download():
             "X-LoRaMesh-Demo-Simulated": "true",
         },
     )
+
+
+@app.get("/api/demo/source/config")
+@demo_role_required("source")
+def api_demo_source_get_config():
+    return jsonify(DEMO_SANDBOX.get_source_config(_demo_sid())), 200
+
+
+@app.route("/api/demo/source/config", methods=["POST", "PUT"])
+@demo_role_required("source")
+def api_demo_source_save_config():
+    body = request.get_json(silent=True) or {}
+    payload, err = DEMO_SANDBOX.save_source_config(_demo_sid(), body)
+    if err:
+        return jsonify({"error": err}), 400
+    return jsonify(payload), 200
+
+
+@app.post("/api/demo/source/config/preview")
+@demo_role_required("source")
+def api_demo_source_preview_config():
+    body = request.get_json(silent=True) or {}
+    payload, err = DEMO_SANDBOX.preview_source_config(_demo_sid(), body)
+    if err:
+        return jsonify({"error": err}), 400
+    return jsonify(payload), 200
 
 
 @app.get("/api/demo/source/receivers")

@@ -62,10 +62,8 @@ class OneClickDemoLoginTestCase(unittest.TestCase):
 
     def test_demo_login_requires_csrf_and_valid_role(self):
         c = self.flask_app.test_client()
-        # Missing CSRF -> 400
         self.assertEqual(c.post("/demo/login/admin").status_code, 400)
         self.assertEqual(c.post("/demo/exit").status_code, 400)
-        # Invalid role with valid CSRF -> 404
         tok = _extract_csrf(c, "/")
         self.assertEqual(c.post("/demo/login/superuser", data={"csrf_token": tok}).status_code, 404)
 
@@ -75,13 +73,11 @@ class OneClickDemoLoginTestCase(unittest.TestCase):
             self.assertEqual(r.status_code, 302)
             self.assertEqual(r.headers["Location"], portal_path)
 
-            # /api/me confirms ephemeral demo session
             me = c.get("/api/me")
             self.assertEqual(me.status_code, 200)
             self.assertEqual(me.json["role"], role)
             self.assertTrue(me.json["is_demo"])
 
-            # Existing portal template renders with DEMO MODE banner and Exit Demo form
             page = c.get(portal_path)
             self.assertEqual(page.status_code, 200)
             body = page.get_data(as_text=True)
@@ -90,7 +86,6 @@ class OneClickDemoLoginTestCase(unittest.TestCase):
             self.assertIn("Exit Demo", body)
             self.assertIn("/api/demo/", body)
 
-            # Exit Demo clears session and redirects to /
             exit_tok = _extract_csrf(c, portal_path)
             r_exit = c.post("/demo/exit", data={"csrf_token": exit_tok})
             self.assertEqual(r_exit.status_code, 302)
@@ -113,6 +108,9 @@ class OneClickDemoLoginTestCase(unittest.TestCase):
                 ("post", "/api/stop", {}),
                 ("get", "/api/logs", {}),
                 ("get", "/api/download", {}),
+                ("get", "/api/source/config", {}),
+                ("post", "/api/source/config", {"json": {"duty_cycle": 5}}),
+                ("post", "/api/source/config/preview", {"json": {"duty_cycle": 5}}),
                 ("get", "/api/source/receivers", {}),
                 ("post", "/api/source/broadcast", {"data": {"file": (io.BytesIO(b"x"), "a.bin"), "receiver_id": "2"}}),
                 ("get", "/api/source/status", {}),
@@ -128,21 +126,19 @@ class OneClickDemoLoginTestCase(unittest.TestCase):
                 self.assertEqual(r.status_code, 403, (role, method, path))
 
     def test_demo_role_isolation_across_portals_and_demo_apis(self):
-        # Admin demo blocked from /source, /receiver, and source/receiver demo APIs
         c_adm, _ = self._start_demo("admin")
         self.assertEqual(c_adm.get("/source").status_code, 403)
         self.assertEqual(c_adm.get("/receiver").status_code, 403)
         self.assertEqual(c_adm.get("/api/demo/source/status").status_code, 403)
+        self.assertEqual(c_adm.get("/api/demo/source/config").status_code, 403)
         self.assertEqual(c_adm.get("/api/demo/receiver/status").status_code, 403)
 
-        # Source demo blocked from /admin, /receiver, and admin/receiver demo APIs
         c_src, _ = self._start_demo("source")
         self.assertEqual(c_src.get("/admin").status_code, 403)
         self.assertEqual(c_src.get("/receiver").status_code, 403)
         self.assertEqual(c_src.get("/api/demo/admin/users").status_code, 403)
         self.assertEqual(c_src.get("/api/demo/receiver/status").status_code, 403)
 
-        # Receiver demo blocked from /admin, /source, and admin/source demo APIs
         c_rx, _ = self._start_demo("receiver")
         self.assertEqual(c_rx.get("/admin").status_code, 403)
         self.assertEqual(c_rx.get("/source").status_code, 403)
@@ -176,7 +172,6 @@ class OneClickDemoLoginTestCase(unittest.TestCase):
         tok_adm = c_adm.get("/api/csrf-token").json["csrf_token"]
         headers_adm = {"X-CSRFToken": tok_adm}
 
-        # Create & toggle simulated user -> SQLite users.db must remain untouched (0 users)
         r_create = c_adm.post(
             "/api/demo/admin/users",
             json={"username": "sandbox_src", "password": "Password123", "password_confirm": "Password123", "role": "source"},
@@ -184,13 +179,12 @@ class OneClickDemoLoginTestCase(unittest.TestCase):
         )
         self.assertEqual(r_create.status_code, 201)
         new_uid = r_create.json["user"]["id"]
-        self.assertEqual(auth.list_users(self.db), [])  # Real SQLite DB untouched!
+        self.assertEqual(auth.list_users(self.db), [])
 
         r_upd = c_adm.put(f"/api/demo/admin/users/{new_uid}", json={"is_active": False}, headers=headers_adm)
         self.assertEqual(r_upd.status_code, 200)
         self.assertFalse(r_upd.json["user"]["is_active"])
 
-        # Nodes, sim toggle, preview, broadcast, stop, logs, sample download
         self.assertEqual(c_adm.get("/api/demo/nodes").status_code, 200)
         self.assertEqual(c_adm.post("/api/demo/nodes", json={"driver": "sim"}, headers=headers_adm).status_code, 200)
         self.assertEqual(c_adm.post("/api/demo/sim/stop", headers=headers_adm).status_code, 200)
@@ -210,10 +204,23 @@ class OneClickDemoLoginTestCase(unittest.TestCase):
         self.assertIn('filename="demo_sample_admin_demo.bin"', r_dl.headers.get("Content-Disposition", ""))
         self.assertEqual(c_adm.post("/api/demo/stop", headers=headers_adm).status_code, 200)
 
-        # 2. Source Demo operations
+        # 2. Source Demo operations (including simulated LoRa config get/preview/save)
         c_src, _ = self._start_demo("source")
         tok_src = c_src.get("/api/csrf-token").json["csrf_token"]
         headers_src = {"X-CSRFToken": tok_src}
+        self.assertEqual(c_src.get("/api/demo/source/config").status_code, 200)
+        self.assertEqual(
+            c_src.post("/api/demo/source/config/preview", json={"freq_band": "EU868", "duty_cycle": 2.0}, headers=headers_src).status_code,
+            200,
+        )
+        r_scfg = c_src.post(
+            "/api/demo/source/config",
+            json={"freq_band": "EU868", "tx_power": 17, "air_rate": "9.6", "duty_cycle": 2.0, "chunk_size": 64},
+            headers=headers_src,
+        )
+        self.assertEqual(r_scfg.status_code, 200)
+        self.assertEqual(r_scfg.json["config"]["freq_band"], "EU868")
+
         r_rxlist = c_src.get("/api/demo/source/receivers")
         self.assertEqual(r_rxlist.status_code, 200)
         self.assertGreaterEqual(len(r_rxlist.json["receivers"]), 1)
@@ -241,7 +248,6 @@ class OneClickDemoLoginTestCase(unittest.TestCase):
         self.assertEqual(r_rdl.headers.get("X-LoRaMesh-Demo-Simulated"), "true")
         self.assertIn('filename="demo_sample_', r_rdl.headers.get("Content-Disposition", ""))
 
-        # Confirm zero real network, subprocess, or config file mutations occurred
         mock_get.assert_not_called()
         mock_post.assert_not_called()
         mock_popen.assert_not_called()
@@ -256,14 +262,12 @@ class OneClickDemoLoginTestCase(unittest.TestCase):
             302,
         )
         api_tok = c.get("/api/csrf-token").json["csrf_token"]
-        # Browser POST to /demo/exit redirects back to /admin without clearing session
         r_html = c.post("/demo/exit", data={"csrf_token": api_tok})
         self.assertEqual(r_html.status_code, 302)
         self.assertEqual(r_html.headers["Location"], "/admin")
         self.assertEqual(c.get("/api/me").status_code, 200)
         self.assertEqual(c.get("/api/me").json["username"], "normal_admin")
 
-        # JSON POST to /demo/exit returns 403 and preserves session
         r_json = c.post("/demo/exit", json={}, headers={"X-CSRFToken": api_tok})
         self.assertEqual(r_json.status_code, 403)
         self.assertEqual(c.get("/api/me").status_code, 200)
@@ -273,7 +277,6 @@ class OneClickDemoLoginTestCase(unittest.TestCase):
         tok = c_adm.get("/api/csrf-token").json["csrf_token"]
         sid = c_adm.get("/api/me").json["demo_sid"]
 
-        # Stop broadcast in sandbox -> receiver must NOT report complete or serve file
         self.assertEqual(c_adm.post("/api/demo/stop", headers={"X-CSRFToken": tok}).status_code, 200)
         self.assertEqual(c_adm.get("/api/demo/download").status_code, 404)
 
@@ -285,7 +288,6 @@ class OneClickDemoLoginTestCase(unittest.TestCase):
         self.assertEqual(app_module.DEMO_SANDBOX.get_receiver_files(sid)["files"], [])
         self.assertEqual(app_module.DEMO_SANDBOX.get_demo_download(sid), (None, None))
 
-        # Verify receiver portal API also returns 404 when stopped
         c_rx, _ = self._start_demo("receiver")
         rx_sid = c_rx.get("/api/me").json["demo_sid"]
         app_module.DEMO_SANDBOX.stop_broadcast(rx_sid)
@@ -294,7 +296,6 @@ class OneClickDemoLoginTestCase(unittest.TestCase):
         self.assertEqual(c_rx.get("/api/demo/receiver/files").json["files"], [])
         self.assertEqual(c_rx.get("/api/demo/receiver/download").status_code, 404)
 
-        # Restart simulated broadcast -> receiver becomes complete and serves clearly labeled sample
         app_module.DEMO_SANDBOX.start_broadcast(rx_sid, "ota_demo.bin", 128)
         self.assertEqual(c_rx.get("/api/demo/receiver/status").json["status"], "complete")
         r_dl = c_rx.get("/api/demo/receiver/download")
@@ -350,7 +351,6 @@ class OneClickDemoLoginTestCase(unittest.TestCase):
         c2, _ = self._start_demo("admin")
         tok1 = c1.get("/api/csrf-token").json["csrf_token"]
 
-        # Create user and stop broadcast in session 1
         r_create = c1.post(
             "/api/demo/admin/users",
             json={"username": "only_in_sess1", "password": "Password123", "password_confirm": "Password123", "role": "source"},
@@ -359,7 +359,6 @@ class OneClickDemoLoginTestCase(unittest.TestCase):
         self.assertEqual(r_create.status_code, 201)
         self.assertEqual(c1.post("/api/demo/stop", headers={"X-CSRFToken": tok1}).status_code, 200)
 
-        # Session 2 must not see session 1's user or stopped broadcast state
         u1 = [u["username"] for u in c1.get("/api/demo/admin/users").json["users"]]
         u2 = [u["username"] for u in c2.get("/api/demo/admin/users").json["users"]]
         self.assertIn("only_in_sess1", u1)
