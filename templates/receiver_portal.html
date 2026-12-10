@@ -36,12 +36,282 @@
       min-height: 100vh;
     }
 
+    .admin-shell {
+      display: flex;
+      min-height: 100vh;
+      align-items: stretch;
+    }
+
+    .sidebar {
+      width: 252px;
+      flex-shrink: 0;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      background: #0e1628;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px 12px;
+      overflow-y: auto;
+      transition: width 0.2s ease, transform 0.22s ease;
+      z-index: 40;
+    }
+
+    .sidebar.collapsed {
+      width: 74px;
+    }
+
+    .sidebar-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 4px 6px 14px;
+      border-bottom: 1px solid rgba(37, 54, 89, 0.7);
+      margin-bottom: 12px;
+    }
+
+    .sidebar-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(34, 197, 94, 0.22));
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .brand-name {
+      font-size: 0.98rem;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .brand-sub {
+      font-size: 0.7rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .sidebar-toggle-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: 0.15s ease;
+    }
+
+    .sidebar-toggle-btn:hover {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .sidebar.collapsed .brand-text,
+    .sidebar.collapsed .nav-group-label,
+    .sidebar.collapsed .nav-label,
+    .sidebar.collapsed .sidebar-footer-text {
+      display: none;
+    }
+
+    .sidebar.collapsed .sidebar-header {
+      flex-direction: column;
+      padding: 4px 0 12px;
+    }
+
+    .sidebar.collapsed .sidebar-toggle-btn svg {
+      transform: rotate(180deg);
+    }
+
+    .dashboard-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      flex: 1;
+    }
+
+    .nav-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .nav-group-label {
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #64748b;
+      padding: 0 10px 4px;
+    }
+
+    .nav-tab {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      width: 100%;
+      text-align: left;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      padding: 9px 11px;
+      border-radius: 9px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .nav-tab svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .nav-tab:hover {
+      color: var(--text);
+      background: rgba(24, 36, 61, 0.85);
+    }
+
+    .nav-tab.active {
+      background: rgba(56, 189, 248, 0.13);
+      color: #f0f9ff;
+      border-color: rgba(56, 189, 248, 0.35);
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+
+    .nav-tab.active svg {
+      color: var(--accent);
+    }
+
+    .sidebar.collapsed .nav-tab {
+      justify-content: center;
+      padding: 10px 0;
+    }
+
+    .sidebar-footer {
+      border-top: 1px solid rgba(37, 54, 89, 0.7);
+      padding: 12px 8px 2px;
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 0.75rem;
+    }
+
+    .admin-main {
+      flex: 1;
+      min-width: 0;
+    }
+
     .container {
-      max-width: 1180px;
+      max-width: 1240px;
       margin: 0 auto;
       padding: 20px;
       display: grid;
       gap: 18px;
+    }
+
+    .mobile-menu-btn,
+    .mobile-close-btn {
+      display: none;
+    }
+
+    .sidebar-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 8, 18, 0.72);
+      z-index: 50;
+    }
+
+    .sidebar-backdrop.open {
+      display: block;
+    }
+
+    @media (max-width: 960px) {
+      .sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: 264px;
+        transform: translateX(-100%);
+        z-index: 60;
+        box-shadow: 12px 0 36px rgba(0, 0, 0, 0.55);
+      }
+
+      .sidebar.collapsed {
+        width: 264px;
+      }
+
+      .sidebar.collapsed .brand-text,
+      .sidebar.collapsed .nav-group-label,
+      .sidebar.collapsed .nav-label,
+      .sidebar.collapsed .sidebar-footer-text {
+        display: revert;
+      }
+
+      .sidebar.collapsed .sidebar-header {
+        flex-direction: row;
+        padding: 4px 6px 14px;
+      }
+
+      .sidebar.collapsed .nav-tab {
+        justify-content: flex-start;
+        padding: 9px 11px;
+      }
+
+      .sidebar.mobile-open {
+        transform: translateX(0);
+      }
+
+      .mobile-menu-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 7px 10px;
+      }
+
+      .mobile-close-btn {
+        display: inline-flex;
+      }
+
+      #sidebarCollapseBtn {
+        display: none;
+      }
     }
 
     header {
@@ -66,7 +336,7 @@
     .title-group p {
       margin: 3px 0 0;
       color: var(--muted);
-      font-size: 0.85rem;
+      font-size: 0.84rem;
     }
 
     .header-controls {
@@ -114,57 +384,60 @@
       background: currentColor;
     }
 
-    button.btn {
+    .btn {
       border: 1px solid var(--border);
       background: var(--surface-2);
       color: var(--text);
       padding: 8px 14px;
       border-radius: 8px;
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       font-weight: 600;
       cursor: pointer;
       transition: 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-decoration: none;
     }
 
-    button.btn:hover:not(:disabled) {
+    .btn:hover:not(:disabled) {
       border-color: var(--accent);
     }
 
-    button.btn:disabled {
+    .btn:disabled {
       opacity: 0.45;
       cursor: not-allowed;
     }
 
-    button.btn-primary {
+    .btn-primary {
       background: linear-gradient(135deg, #0284c7, #4f46e5);
       border-color: transparent;
       color: #fff;
     }
 
-    button.btn-primary:hover:not(:disabled) {
+    .btn-primary:hover:not(:disabled) {
       filter: brightness(1.1);
     }
 
-    .rx-select {
+    select.rx-select {
       background: var(--bg);
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 6px 10px;
-      font-size: 0.82rem;
+      padding: 7px 10px;
+      font-size: 0.84rem;
+      min-width: 170px;
     }
 
-    .grid-2 {
-      display: grid;
-      grid-template-columns: 1.1fr 0.9fr;
+    .dash-panel {
+      display: none;
+    }
+
+    .dash-panel.active {
+      display: flex;
+      flex-direction: column;
       gap: 18px;
-      align-items: start;
-    }
-
-    @media (max-width: 920px) {
-      .grid-2 {
-        grid-template-columns: 1fr;
-      }
     }
 
     .card {
@@ -187,50 +460,66 @@
 
     .card-header h2 {
       margin: 0;
-      font-size: 1rem;
+      font-size: 1.02rem;
       font-weight: 700;
     }
 
-    .alert-box {
-      display: none;
-      padding: 10px 12px;
-      border-radius: 8px;
-      font-size: 0.83rem;
-      background: rgba(239, 68, 68, 0.12);
-      border: 1px solid rgba(239, 68, 68, 0.45);
-      color: #fca5a5;
+    .overview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
     }
 
-    .alert-box.visible {
-      display: block;
+    .stat-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
     }
 
-    .alert-box.ok {
-      background: rgba(34, 197, 94, 0.12);
-      border-color: rgba(34, 197, 94, 0.45);
-      color: #86efac;
+    .stat-label {
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .stat-value {
+      font-size: 1.2rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .stat-sub {
+      font-size: 0.79rem;
+      color: var(--muted);
+    }
+
+    .action-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
     }
 
     .telemetry-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
       gap: 10px;
     }
 
-    @media (max-width: 640px) {
-      .telemetry-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-    }
-
     .tel-item {
-      background: var(--surface-2);
+      background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 10px 12px;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 3px;
     }
 
     .tel-label {
@@ -242,25 +531,26 @@
     }
 
     .tel-val {
-      font-size: 0.92rem;
+      font-family: var(--mono);
+      font-size: 0.96rem;
       font-weight: 700;
       color: var(--text);
-      word-break: break-word;
     }
 
     .progress-wrap {
+      width: 100%;
+      height: 12px;
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 999px;
-      height: 14px;
       overflow: hidden;
     }
 
     .progress-fill {
       height: 100%;
       width: 0%;
-      background: linear-gradient(90deg, #38bdf8, #22c55e);
-      transition: width 0.3s ease;
+      background: linear-gradient(90deg, var(--accent), var(--green));
+      transition: width 0.25s ease;
     }
 
     .file-card {
@@ -270,20 +560,20 @@
       padding: 14px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
     }
 
     .file-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 10px;
+      gap: 12px;
       font-size: 0.84rem;
-      border-bottom: 1px solid rgba(37, 54, 89, 0.6);
-      padding-bottom: 7px;
+      border-bottom: 1px solid rgba(37, 54, 89, 0.55);
+      padding-bottom: 6px;
     }
 
-    .file-row:last-of-type {
+    .file-row:last-child {
       border-bottom: none;
       padding-bottom: 0;
     }
@@ -293,9 +583,30 @@
     }
 
     .file-row strong {
+      font-family: var(--mono);
       color: var(--text);
+      word-break: break-all;
       text-align: right;
-      word-break: break-word;
+    }
+
+    .alert-box {
+      display: none;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      background: rgba(239, 68, 68, 0.12);
+      color: #fca5a5;
+    }
+
+    .alert-box.ok {
+      border-color: rgba(34, 197, 94, 0.45);
+      background: rgba(34, 197, 94, 0.12);
+      color: #86efac;
+    }
+
+    .alert-box.visible {
+      display: block;
     }
 
     pre.log-box {
@@ -304,7 +615,7 @@
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 12px;
-      height: 270px;
+      height: 360px;
       overflow-y: auto;
       font-family: var(--mono);
       font-size: 0.78rem;
@@ -336,133 +647,336 @@
     })();
   </script>
   {% endif %}
-  <div class="container">
-    <header>
-      <div class="title-group">
-        <h1>LoRaMesh Receiver Portal</h1>
-        <p>Monitor incoming D2D-aided LoRa broadcasts, SHA-256 verification, and completed file downloads</p>
+
+  <div class="admin-shell">
+    <div id="sidebarBackdrop" class="sidebar-backdrop" onclick="closeMobileSidebar()"></div>
+
+    <!-- Left Vertical Sidebar -->
+    <aside id="receiverSidebar" class="sidebar" aria-label="Receiver Portal Sidebar">
+      <div>
+        <div class="sidebar-header">
+          <div class="sidebar-brand">
+            <div class="brand-icon" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9" />
+                <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5" />
+                <circle cx="12" cy="12" r="2" />
+                <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5" />
+                <path d="M19.1 4.9C23 8.8 23 15.2 19.1 19.1" />
+              </svg>
+            </div>
+            <div class="brand-text">
+              <span class="brand-name">LoRaMesh</span>
+              <span class="brand-sub">Receiver Portal</span>
+            </div>
+          </div>
+          <button id="sidebarCollapseBtn" type="button" class="sidebar-toggle-btn" onclick="toggleSidebarCollapse()" title="Collapse or expand sidebar" aria-label="Toggle sidebar" aria-expanded="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+          </button>
+          <button id="mobileCloseBtn" type="button" class="sidebar-toggle-btn mobile-close-btn" onclick="closeMobileSidebar()" aria-label="Close navigation menu">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        <nav class="dashboard-nav" aria-label="Receiver Portal Sections">
+          <div class="nav-group">
+            <span class="nav-group-label">Overview</span>
+            <button type="button" class="nav-tab active" data-section="dashboard" title="Dashboard" onclick="switchSection('dashboard')">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="7" rx="1" />
+                <rect x="14" y="3" width="7" height="7" rx="1" />
+                <rect x="14" y="14" width="7" height="7" rx="1" />
+                <rect x="3" y="14" width="7" height="7" rx="1" />
+              </svg>
+              <span class="nav-label">Dashboard</span>
+            </button>
+          </div>
+
+          <div class="nav-group">
+            <span class="nav-group-label">Reception</span>
+            <button type="button" class="nav-tab" data-section="status" title="Reception Status" onclick="switchSection('status')">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+                <path d="M1.42 9a16 16 0 0 1 21.16 0" />
+                <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+                <line x1="12" y1="20" x2="12.01" y2="20" />
+              </svg>
+              <span class="nav-label">Reception Status</span>
+            </button>
+            <button type="button" class="nav-tab" data-section="files" title="Received Files" onclick="switchSection('files')">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              <span class="nav-label">Received Files</span>
+            </button>
+          </div>
+
+          <div class="nav-group">
+            <span class="nav-group-label">Node &amp; Diagnostics</span>
+            <button type="button" class="nav-tab" data-section="node" title="Network / Node Information" onclick="switchSection('node')">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="2" y="3" width="20" height="7" rx="2" />
+                <rect x="2" y="14" width="20" height="7" rx="2" />
+                <line x1="6" y1="6.5" x2="6.01" y2="6.5" />
+                <line x1="6" y1="17.5" x2="6.01" y2="17.5" />
+              </svg>
+              <span class="nav-label">Network / Node Info</span>
+            </button>
+            <button type="button" class="nav-tab" data-section="logs" title="Logs" onclick="switchSection('logs')">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <polyline points="4 17 10 11 4 5" />
+                <line x1="12" y1="19" x2="20" y2="19" />
+              </svg>
+              <span class="nav-label">Logs</span>
+            </button>
+          </div>
+        </nav>
       </div>
-      <div class="header-controls">
-        <select id="receiverSelect" class="rx-select" onchange="onReceiverChange()" style="display:none;" aria-label="Select Receiver Node"></select>
-        <span id="rxConnPill" class="pill"><span class="dot"></span>Checking Receiver...</span>
-        {% if current_user %}
-        <span class="pill" title="Signed-in account"><span class="dot" style="color:var(--accent);"></span>{{ current_user.username }} ({{ current_user.role }})</span>
-        {% endif %}
-        <button type="button" class="btn" onclick="refreshAll()">Refresh</button>
-        <form method="POST" action="/logout" style="margin:0;">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-          <button type="submit" class="btn">Logout</button>
-        </form>
+
+      <div class="sidebar-footer">
+        <span class="dot" style="color:var(--green);"></span>
+        <span class="sidebar-footer-text">D2D LoRaMesh &bull; Receiver</span>
       </div>
-    </header>
+    </aside>
 
-    <div id="rxErrorBanner" class="alert-box"></div>
-    <div id="rxNoticeBanner" class="alert-box ok"></div>
-
-    <div class="grid-2">
-      <!-- Left: Live Reception Progress -->
-      <section class="card" id="rxProgressCard">
-        <div class="card-header">
-          <div>
-            <h2>Live Reception Progress</h2>
-            <div id="rxNodeLabel" style="font-size:0.79rem; color:var(--muted); margin-top:2px;">Connecting to receiver node...</div>
+    <!-- Right Main Content Area -->
+    <div class="admin-main">
+      <div class="container">
+        <header>
+          <div style="display:flex; align-items:center; gap:12px;">
+            <button id="mobileMenuBtn" type="button" class="btn mobile-menu-btn" onclick="openMobileSidebar()" aria-label="Open navigation menu">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+            </button>
+            <div class="title-group">
+              <h1>LoRaMesh Receiver Portal</h1>
+              <p>Monitor incoming D2D-aided LoRa broadcasts, SHA-256 verification, and completed file downloads</p>
+            </div>
           </div>
-          <span id="rxStatusPill" class="pill"><span class="dot"></span>IDLE</span>
+          <div class="header-controls">
+            <select id="receiverSelect" class="rx-select" onchange="onReceiverChange()" style="display:none;" aria-label="Select Receiver Node"></select>
+            <span id="rxConnPill" class="pill"><span class="dot"></span>Checking Receiver...</span>
+            {% if current_user %}
+            <span class="pill" title="Signed-in account"><span class="dot" style="color:var(--accent);"></span>{{ current_user.username }} ({{ current_user.role }})</span>
+            {% endif %}
+            <button type="button" class="btn" onclick="refreshAll()">Refresh</button>
+            <form method="POST" action="/logout" style="margin:0;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+              <button type="submit" class="btn">Logout</button>
+            </form>
+          </div>
+        </header>
+
+        <div id="rxErrorBanner" class="alert-box"></div>
+        <div id="rxNoticeBanner" class="alert-box ok"></div>
+
+        <!-- 1. Dashboard Overview -->
+        <div id="panel-dashboard" class="dash-panel active">
+          <section class="card" id="rxDashboardCard">
+            <div class="card-header">
+              <div>
+                <h2>Receiver Dashboard</h2>
+                <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">
+                  Live summary of receiver readiness, reassembly progress, integrity status, and available downloads
+                </div>
+              </div>
+              <button type="button" class="btn" onclick="refreshAll()">Refresh Status</button>
+            </div>
+
+            <div class="overview-grid">
+              <div class="stat-card">
+                <span class="stat-label">Receiver Node</span>
+                <span id="dashRxConn" class="stat-value">Checking...</span>
+                <span id="dashRxMode" class="stat-sub">Driver: --</span>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Reception Progress</span>
+                <span id="dashRxProgress" class="stat-value">0%</span>
+                <span id="dashRxState" class="stat-sub">Status: IDLE</span>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Integrity &amp; File</span>
+                <span id="dashRxSha" class="stat-value">Pending</span>
+                <span id="dashRxFile" class="stat-sub">No file ready</span>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Session &amp; ACKs</span>
+                <span id="dashRxSession" class="stat-value">--</span>
+                <span id="dashRxAcks" class="stat-sub">ACKs sent: 0</span>
+              </div>
+            </div>
+
+            <div class="action-row">
+              <button type="button" class="btn btn-primary" onclick="switchSection('status')">View Reception Status</button>
+              <button type="button" class="btn" onclick="switchSection('files')">Open Received Files</button>
+              <button type="button" class="btn" onclick="switchSection('node')">Network / Node Info</button>
+              <button type="button" class="btn" onclick="switchSection('logs')">Live Logs</button>
+            </div>
+          </section>
         </div>
 
-        <div class="telemetry-grid">
-          <div class="tel-item">
-            <span class="tel-label">Session ID</span>
-            <span id="rxSession" class="tel-val">--</span>
-          </div>
-          <div class="tel-item">
-            <span class="tel-label">Superslot</span>
-            <span id="rxSuperslot" class="tel-val">--</span>
-          </div>
-          <div class="tel-item">
-            <span class="tel-label">Decoded Batches</span>
-            <span id="rxBatches" class="tel-val">0 / 0</span>
-          </div>
-          <div class="tel-item">
-            <span class="tel-label">Symbols / K</span>
-            <span id="rxSymbols" class="tel-val">0 / 0</span>
-          </div>
-          <div class="tel-item">
-            <span class="tel-label">D2D Heard / Sent</span>
-            <span id="rxD2dHeard" class="tel-val">0 / 0</span>
-          </div>
-          <div class="tel-item">
-            <span class="tel-label">ACKs Sent</span>
-            <span id="rxAcksSent" class="tel-val">0</span>
-          </div>
+        <!-- 2. Reception Status -->
+        <div id="panel-status" class="dash-panel">
+          <section class="card" id="rxProgressCard">
+            <div class="card-header">
+              <div>
+                <h2>Live Reception Progress</h2>
+                <div id="rxNodeLabel" style="font-size:0.79rem; color:var(--muted); margin-top:2px;">Connecting to receiver node...</div>
+              </div>
+              <span id="rxStatusPill" class="pill"><span class="dot"></span>IDLE</span>
+            </div>
+
+            <div class="telemetry-grid">
+              <div class="tel-item">
+                <span class="tel-label">Session ID</span>
+                <span id="rxSession" class="tel-val">--</span>
+              </div>
+              <div class="tel-item">
+                <span class="tel-label">Superslot</span>
+                <span id="rxSuperslot" class="tel-val">--</span>
+              </div>
+              <div class="tel-item">
+                <span class="tel-label">Decoded Batches</span>
+                <span id="rxBatches" class="tel-val">0 / 0</span>
+              </div>
+              <div class="tel-item">
+                <span class="tel-label">Symbols / K</span>
+                <span id="rxSymbols" class="tel-val">0 / 0</span>
+              </div>
+              <div class="tel-item">
+                <span class="tel-label">D2D Heard / Sent</span>
+                <span id="rxD2dHeard" class="tel-val">0 / 0</span>
+              </div>
+              <div class="tel-item">
+                <span class="tel-label">ACKs Sent</span>
+                <span id="rxAcksSent" class="tel-val">0</span>
+              </div>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.83rem; color:var(--muted);">
+              <span>Reassembly Progress</span>
+              <strong id="rxPct" style="color:var(--text);">0%</strong>
+            </div>
+
+            <div class="progress-wrap">
+              <div id="rxProgressFill" class="progress-fill"></div>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <span style="font-size:0.82rem; color:var(--muted);">SHA-256 Integrity Verification</span>
+              <span id="rxShaPill" class="pill"><span class="dot"></span>PENDING</span>
+            </div>
+          </section>
         </div>
 
-        <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.83rem; color:var(--muted);">
-          <span>Reassembly Progress</span>
-          <strong id="rxPct" style="color:var(--text);">0%</strong>
+        <!-- 3. Received Files -->
+        <div id="panel-files" class="dash-panel">
+          <section class="card" id="rxFileCard">
+            <div class="card-header">
+              <h2>Received File &amp; Download</h2>
+              <span id="fileReadyPill" class="pill"><span class="dot"></span>Waiting</span>
+            </div>
+
+            <div class="file-card">
+              <div class="file-row">
+                <span>Original Filename</span>
+                <strong id="fileName">--</strong>
+              </div>
+              <div class="file-row">
+                <span>File Size</span>
+                <strong id="fileSize">--</strong>
+              </div>
+              <div class="file-row">
+                <span>Received Time</span>
+                <strong id="fileReceivedAt">--</strong>
+              </div>
+              <div class="file-row">
+                <span>Session</span>
+                <strong id="fileSession">--</strong>
+              </div>
+              <div class="file-row">
+                <span>Integrity Check</span>
+                <strong id="fileShaText">Pending</strong>
+              </div>
+            </div>
+
+            <div id="downloadHint" style="font-size:0.8rem; color:var(--muted);">
+              Download unlocks automatically once the file finishes decoding and passes SHA-256 verification.
+            </div>
+
+            <button id="downloadBtn" type="button" class="btn btn-primary" onclick="downloadVerifiedFile()" disabled>
+              Download Verified File
+            </button>
+          </section>
         </div>
 
-        <div class="progress-wrap">
-          <div id="rxProgressFill" class="progress-fill"></div>
+        <!-- 4. Network / Node Information -->
+        <div id="panel-node" class="dash-panel">
+          <section class="card" id="rxNodeInfoCard">
+            <div class="card-header">
+              <div>
+                <h2>Network &amp; Node Information</h2>
+                <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">
+                  Safe logical metadata for your assigned receiver node (internal network addresses and paths are hidden)
+                </div>
+              </div>
+              <button type="button" class="btn" onclick="fetchStatus()">Refresh Node</button>
+            </div>
+
+            <div class="file-card">
+              <div class="file-row">
+                <span>Active Receiver</span>
+                <strong id="nodeInfoLabel">--</strong>
+              </div>
+              <div class="file-row">
+                <span>Radio Driver Mode</span>
+                <strong id="nodeInfoDriver">--</strong>
+              </div>
+              <div class="file-row">
+                <span>Connection State</span>
+                <strong id="nodeInfoOnline">--</strong>
+              </div>
+              <div class="file-row">
+                <span>LoRa Radio Readiness</span>
+                <strong id="nodeInfoLoraReady">--</strong>
+              </div>
+              <div class="file-row">
+                <span>Listener Activity</span>
+                <strong id="nodeInfoBusy">--</strong>
+              </div>
+              <div class="file-row">
+                <span>Enabled Receiver Nodes</span>
+                <strong id="nodeInfoCount">0</strong>
+              </div>
+            </div>
+          </section>
         </div>
 
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-          <span style="font-size:0.82rem; color:var(--muted);">SHA-256 Integrity Verification</span>
-          <span id="rxShaPill" class="pill"><span class="dot"></span>PENDING</span>
+        <!-- 5. Logs -->
+        <div id="panel-logs" class="dash-panel">
+          <section class="card" id="rxLogsCard">
+            <div class="card-header">
+              <div>
+                <h2>Live Receiver Logs</h2>
+                <div id="rxLastPoll" style="font-size:0.78rem; color:var(--muted); margin-top:2px;">Polling every 1.5s...</div>
+              </div>
+              <button type="button" class="btn" style="padding:5px 10px; font-size:0.78rem;" onclick="fetchStatus()">Refresh Logs</button>
+            </div>
+            <pre id="rxLogOutput" class="log-box">Waiting for incoming LoRa broadcast...</pre>
+          </section>
         </div>
-      </section>
-
-      <!-- Right: Received File Details & Download -->
-      <section class="card" id="rxFileCard">
-        <div class="card-header">
-          <h2>Received File &amp; Download</h2>
-          <span id="fileReadyPill" class="pill"><span class="dot"></span>Waiting</span>
-        </div>
-
-        <div class="file-card">
-          <div class="file-row">
-            <span>Original Filename</span>
-            <strong id="fileName">--</strong>
-          </div>
-          <div class="file-row">
-            <span>File Size</span>
-            <strong id="fileSize">--</strong>
-          </div>
-          <div class="file-row">
-            <span>Received Time</span>
-            <strong id="fileReceivedAt">--</strong>
-          </div>
-          <div class="file-row">
-            <span>Session</span>
-            <strong id="fileSession">--</strong>
-          </div>
-          <div class="file-row">
-            <span>Integrity Check</span>
-            <strong id="fileShaText">Pending</strong>
-          </div>
-        </div>
-
-        <div id="downloadHint" style="font-size:0.8rem; color:var(--muted);">
-          Download unlocks automatically once the file finishes decoding and passes SHA-256 verification.
-        </div>
-
-        <button id="downloadBtn" type="button" class="btn btn-primary" onclick="downloadVerifiedFile()" disabled>
-          Download Verified File
-        </button>
-      </section>
+      </div>
     </div>
-
-    <!-- Bottom: Live Receiver Logs -->
-    <section class="card" id="rxLogsCard">
-      <div class="card-header">
-        <div>
-          <h2>Live Receiver Logs</h2>
-          <div id="rxLastPoll" style="font-size:0.78rem; color:var(--muted); margin-top:2px;">Polling every 1.5s...</div>
-        </div>
-        <button type="button" class="btn" style="padding:5px 10px; font-size:0.78rem;" onclick="fetchStatus()">Refresh Logs</button>
-      </div>
-      <pre id="rxLogOutput" class="log-box">Waiting for incoming LoRa broadcast...</pre>
-    </section>
   </div>
 
   <script>
@@ -478,6 +992,7 @@
       return _origFetch(input, init);
     };
 
+    const VALID_SECTIONS = ['dashboard', 'status', 'files', 'node', 'logs'];
     let selectedReceiverId = '';
     let activeDownloadUrl = '';
     let activeDownloadName = 'received_update.bin';
@@ -505,6 +1020,47 @@
       const d = new Date(Number(epochSec) * 1000);
       if (Number.isNaN(d.getTime())) return '--';
       return d.toLocaleString();
+    }
+
+    function toggleSidebarCollapse() {
+      const sb = document.getElementById('receiverSidebar');
+      const btn = document.getElementById('sidebarCollapseBtn');
+      if (!sb) return;
+      const collapsed = sb.classList.toggle('collapsed');
+      if (btn) btn.setAttribute('aria-expanded', String(!collapsed));
+      try {
+        localStorage.setItem('loramesh_receiver_sidebar_collapsed', collapsed ? '1' : '0');
+      } catch (e) { }
+    }
+
+    function openMobileSidebar() {
+      const sb = document.getElementById('receiverSidebar');
+      const bd = document.getElementById('sidebarBackdrop');
+      if (sb) sb.classList.add('mobile-open');
+      if (bd) bd.classList.add('open');
+    }
+
+    function closeMobileSidebar() {
+      const sb = document.getElementById('receiverSidebar');
+      const bd = document.getElementById('sidebarBackdrop');
+      if (sb) sb.classList.remove('mobile-open');
+      if (bd) bd.classList.remove('open');
+    }
+
+    function switchSection(section) {
+      if (!VALID_SECTIONS.includes(section)) section = 'dashboard';
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.section === section);
+      });
+      document.querySelectorAll('.dash-panel').forEach(panel => {
+        panel.classList.toggle('active', panel.id === `panel-${section}`);
+      });
+      closeMobileSidebar();
+      try {
+        history.replaceState(null, '', `#${section}`);
+      } catch (e) { }
+      if (section === 'files') fetchFiles();
+      if (section === 'status' || section === 'node' || section === 'logs') fetchStatus();
     }
 
     function showBanner(errMsg, okMsg) {
@@ -561,15 +1117,19 @@
 
     function renderShaPill(statusText) {
       const pill = document.getElementById('rxShaPill');
+      const dashSha = document.getElementById('dashRxSha');
       if (statusText === 'OK') {
         pill.className = 'pill ok';
         pill.innerHTML = '<span class="dot"></span>Verified (OK)';
+        dashSha.textContent = 'Verified (OK)';
       } else if (statusText === 'FAILED') {
         pill.className = 'pill err';
         pill.innerHTML = '<span class="dot"></span>Verification Failed';
+        dashSha.textContent = 'Failed';
       } else {
         pill.className = 'pill';
         pill.innerHTML = '<span class="dot"></span>Pending';
+        dashSha.textContent = 'Pending';
       }
     }
 
@@ -586,7 +1146,8 @@
           return;
         }
 
-        syncReceiverSelector(data.receivers || [], data.receiver);
+        const receivers = data.receivers || [];
+        syncReceiverSelector(receivers, data.receiver);
 
         const rxLabel = (data.receiver && data.receiver.label) ? data.receiver.label : 'Receiver Node';
         const drv = (data.driver || 'sim').toUpperCase();
@@ -596,13 +1157,24 @@
         if (data.online && data.lora_ready) {
           connPill.className = 'pill ok';
           connPill.innerHTML = `<span class="dot"></span>Online &bull; ${data.busy ? 'Listening' : 'LoRa Ready'}`;
+          document.getElementById('dashRxConn').textContent = 'Online';
         } else if (data.online) {
           connPill.className = 'pill warn';
           connPill.innerHTML = '<span class="dot"></span>Online &bull; Radio Not Ready';
+          document.getElementById('dashRxConn').textContent = 'Radio Not Ready';
         } else {
           connPill.className = 'pill err';
           connPill.innerHTML = '<span class="dot"></span>Offline';
+          document.getElementById('dashRxConn').textContent = 'Offline';
         }
+        document.getElementById('dashRxMode').textContent = `${rxLabel} • ${drv} Mode`;
+
+        document.getElementById('nodeInfoLabel').textContent = rxLabel;
+        document.getElementById('nodeInfoDriver').textContent = data.driver === 'e22' ? 'E22 Hardware' : 'Local Simulation (sim)';
+        document.getElementById('nodeInfoOnline').textContent = data.online ? 'Online' : 'Offline';
+        document.getElementById('nodeInfoLoraReady').textContent = data.lora_ready ? 'Ready' : 'Not Ready';
+        document.getElementById('nodeInfoBusy').textContent = data.busy ? 'Active / Listening' : 'Idle';
+        document.getElementById('nodeInfoCount').textContent = String(receivers.length);
 
         if (!data.online && data.error) {
           showBanner(data.error, '');
@@ -621,8 +1193,8 @@
         );
         stPill.innerHTML = `<span class="dot"></span>${escapeHtml(st.toUpperCase())}`;
 
-        document.getElementById('rxSession').textContent =
-          (data.session_id !== null && data.session_id !== undefined) ? `#${data.session_id}` : '--';
+        const sessStr = (data.session_id !== null && data.session_id !== undefined) ? `#${data.session_id}` : '--';
+        document.getElementById('rxSession').textContent = sessStr;
         document.getElementById('rxSuperslot').textContent =
           (data.current_superslot !== null && data.current_superslot !== undefined) ? `#${data.current_superslot}` : '--';
         document.getElementById('rxBatches').textContent = `${data.decoded_batches || 0} / ${data.total_batches || 0}`;
@@ -633,6 +1205,12 @@
         const pct = Number(data.progress_pct || 0);
         document.getElementById('rxPct').textContent = `${pct}%`;
         document.getElementById('rxProgressFill').style.width = `${pct}%`;
+
+        document.getElementById('dashRxProgress').textContent = `${pct}%`;
+        document.getElementById('dashRxState').textContent = `Status: ${st.toUpperCase()}`;
+        document.getElementById('dashRxSession').textContent = sessStr;
+        document.getElementById('dashRxAcks').textContent = `ACKs sent: ${data.acks_sent || 0}`;
+        document.getElementById('dashRxFile').textContent = data.filename ? data.filename : 'No file ready';
 
         renderShaPill(data.sha256_status || 'PENDING');
 
@@ -767,7 +1345,22 @@
       await fetchFiles();
     }
 
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeMobileSidebar();
+    });
+
+    try {
+      if (localStorage.getItem('loramesh_receiver_sidebar_collapsed') === '1') {
+        const sb = document.getElementById('receiverSidebar');
+        const btn = document.getElementById('sidebarCollapseBtn');
+        if (sb) sb.classList.add('collapsed');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+      }
+    } catch (e) { }
+
     // Boot
+    const initialSection = (window.location.hash || '').replace(/^#/, '');
+    switchSection(VALID_SECTIONS.includes(initialSection) ? initialSection : 'dashboard');
     refreshAll();
     setInterval(fetchStatus, 1500);
   </script>

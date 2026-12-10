@@ -734,6 +734,121 @@ class ReceiverPortalBackendTestCase(unittest.TestCase):
         self.assertNotIn("10.0.1.20", r502.json["error"])
         self.assertNotIn("5003", r502.json["error"])
 
+    # 16. Stage 8 Receiver Portal vertical sidebar, 5 sections, unique IDs & Demo Mode compatibility
+    def test_receiver_sidebar_navigation_structure_and_demo_mode_compatibility(self):
+        # 1. Real Receiver mode
+        c_real = self._login("receiver_s5", "ReceiverSecret123")
+        real_html = c_real.get("/receiver").get_data(as_text=True)
+
+        nav_sections = re.findall(r'class="[^"]*\bnav-tab\b[^"]*"[^>]*data-section="([^"]+)"', real_html)
+        self.assertEqual(nav_sections, ["dashboard", "status", "files", "node", "logs"])
+        sidebar_block = real_html.split('id="receiverSidebar"')[1].split("</aside>")[0]
+        self.assertEqual(re.findall(r'data-section="([^"]+)"', sidebar_block), nav_sections)
+        for sec in nav_sections:
+            self.assertIn(f'id="panel-{sec}"', real_html)
+
+        self.assertTrue(
+            real_html.index('class="admin-shell"')
+            < real_html.index('id="sidebarBackdrop"')
+            < real_html.index('id="receiverSidebar"')
+            < real_html.index('class="admin-main"')
+        )
+
+        for hook in (
+            'id="sidebarCollapseBtn"',
+            'id="mobileMenuBtn"',
+            'id="mobileCloseBtn"',
+            "toggleSidebarCollapse()",
+            "openMobileSidebar()",
+            "closeMobileSidebar()",
+            "loramesh_receiver_sidebar_collapsed",
+            "@media (max-width: 960px)",
+            'id="nodeInfoLabel"',
+            'id="nodeInfoDriver"',
+            'id="dashRxConn"',
+            'id="dashRxProgress"',
+        ):
+            self.assertIn(hook, real_html)
+        self.assertNotIn('id="demoSessionBanner"', real_html)
+
+        # 2. Demo Receiver mode compatibility + full HTML/ID/JS integrity on both real and demo HTML
+        c_demo = self.flask_app.test_client()
+        tok = _extract_token(c_demo, "/")
+        r_demo = c_demo.post("/demo/login/receiver", data={"csrf_token": tok})
+        self.assertEqual(r_demo.status_code, 302)
+        self.assertEqual(r_demo.headers["Location"], "/receiver")
+        demo_html = c_demo.get("/receiver").get_data(as_text=True)
+        self.assertIn('id="demoSessionBanner"', demo_html)
+        self.assertIn('id="exitDemoBtn"', demo_html)
+        self.assertIn('id="receiverSidebar"', demo_html)
+        self.assertIn("/api/demo/", demo_html)
+        for sec in nav_sections:
+            self.assertIn(f'id="panel-{sec}"', demo_html)
+
+        void_tags = {
+            "area", "base", "br", "col", "embed", "hr", "img",
+            "input", "link", "meta", "param", "source", "track", "wbr",
+        }
+        for mode_label, doc in (("real", real_html), ("demo", demo_html)):
+            class _ShellIntegrityParser(HTMLParser):
+                def __init__(self):
+                    super().__init__()
+                    self.ids = []
+                    self.stack = []
+                    self.errors = []
+                    self.shell_children = []
+                    self.depth = 0
+                    self.shell_depth = None
+
+                def handle_startendtag(self, tag, attrs):
+                    d = dict(attrs)
+                    if "id" in d:
+                        self.ids.append((d["id"], self.getpos()[0]))
+                    if self.shell_depth is not None and self.depth == self.shell_depth + 1:
+                        self.shell_children.append((tag, d.get("id"), d.get("class")))
+
+                def handle_starttag(self, tag, attrs):
+                    d = dict(attrs)
+                    if "id" in d:
+                        self.ids.append((d["id"], self.getpos()[0]))
+                    if self.shell_depth is not None and self.depth == self.shell_depth + 1:
+                        self.shell_children.append((tag, d.get("id"), d.get("class")))
+                    if d.get("class") == "admin-shell":
+                        self.shell_depth = self.depth
+                    if tag not in void_tags:
+                        self.stack.append((tag, self.getpos()[0]))
+                        self.depth += 1
+
+                def handle_endtag(self, tag):
+                    if tag in void_tags:
+                        return
+                    if self.stack and self.stack[-1][0] == tag:
+                        self.stack.pop()
+                        self.depth -= 1
+                        if self.shell_depth is not None and self.depth == self.shell_depth:
+                            self.shell_depth = None
+                    else:
+                        self.errors.append((tag, self.getpos()[0], self.stack[-1] if self.stack else None))
+
+            p = _ShellIntegrityParser()
+            p.feed(doc)
+            counts = Counter(i for i, _ in p.ids)
+            dups = {k: v for k, v in counts.items() if v > 1}
+            self.assertEqual(dups, {}, f"Duplicate IDs in {mode_label} receiver HTML: {dups}")
+            self.assertEqual(p.errors, [], f"HTML errors in {mode_label} receiver HTML: {p.errors}")
+            self.assertEqual(p.stack, [], f"Unclosed tags in {mode_label} receiver HTML: {p.stack}")
+            self.assertEqual(
+                p.shell_children,
+                [
+                    ("div", "sidebarBackdrop", "sidebar-backdrop"),
+                    ("aside", "receiverSidebar", "sidebar"),
+                    ("div", None, "admin-main"),
+                ],
+                f"Unexpected admin-shell direct children in {mode_label} receiver HTML",
+            )
+            js_ids = set(re.findall(r"""getElementById\(['"]([^'"]+)['"]\)""", doc))
+            self.assertEqual(sorted(js_ids - set(counts.keys())), [], mode_label)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
