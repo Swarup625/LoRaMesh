@@ -593,37 +593,278 @@
       gap: 6px;
     }
 
+    .admin-shell {
+      display: flex;
+      min-height: 100vh;
+      align-items: stretch;
+    }
+
+    .sidebar {
+      width: 252px;
+      flex-shrink: 0;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      background: #0e1628;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px 12px;
+      overflow-y: auto;
+      transition: width 0.2s ease, transform 0.22s ease;
+      z-index: 40;
+    }
+
+    .sidebar.collapsed {
+      width: 74px;
+    }
+
+    .sidebar-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 4px 6px 14px;
+      border-bottom: 1px solid rgba(37, 54, 89, 0.7);
+      margin-bottom: 12px;
+    }
+
+    .sidebar-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(99, 102, 241, 0.25));
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .brand-name {
+      font-size: 0.98rem;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .brand-sub {
+      font-size: 0.7rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .sidebar-toggle-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: 0.15s ease;
+    }
+
+    .sidebar-toggle-btn:hover {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .sidebar.collapsed .brand-text,
+    .sidebar.collapsed .nav-group-label,
+    .sidebar.collapsed .nav-label,
+    .sidebar.collapsed .sidebar-footer-text {
+      display: none;
+    }
+
+    .sidebar.collapsed .sidebar-header {
+      flex-direction: column;
+      padding: 4px 0 12px;
+    }
+
+    .sidebar.collapsed .sidebar-toggle-btn svg {
+      transform: rotate(180deg);
+    }
+
     .dashboard-nav {
       display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 8px 10px;
+      flex-direction: column;
+      gap: 14px;
+      flex: 1;
+    }
+
+    .nav-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .nav-group-label {
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #64748b;
+      padding: 0 10px 4px;
     }
 
     .nav-tab {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      width: 100%;
+      text-align: left;
       border: 1px solid transparent;
       background: transparent;
       color: var(--muted);
-      padding: 8px 14px;
-      border-radius: 8px;
-      font-size: 0.84rem;
+      padding: 9px 11px;
+      border-radius: 9px;
+      font-size: 0.85rem;
       font-weight: 600;
       cursor: pointer;
-      transition: 0.15s ease;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .nav-tab svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
 
     .nav-tab:hover {
       color: var(--text);
-      background: var(--surface-2);
+      background: rgba(24, 36, 61, 0.85);
     }
 
     .nav-tab.active {
-      background: var(--accent-2);
-      color: #fff;
-      border-color: rgba(99, 102, 241, 0.55);
+      background: rgba(56, 189, 248, 0.13);
+      color: #f0f9ff;
+      border-color: rgba(56, 189, 248, 0.35);
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+
+    .nav-tab.active svg {
+      color: var(--accent);
+    }
+
+    .sidebar.collapsed .nav-tab {
+      justify-content: center;
+      padding: 10px 0;
+    }
+
+    .sidebar-footer {
+      border-top: 1px solid rgba(37, 54, 89, 0.7);
+      padding: 12px 8px 2px;
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 0.75rem;
+    }
+
+    .admin-main {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .admin-main .container {
+      max-width: 1320px;
+    }
+
+    .mobile-menu-btn,
+    .mobile-close-btn {
+      display: none;
+    }
+
+    .sidebar-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 8, 18, 0.72);
+      z-index: 50;
+    }
+
+    .sidebar-backdrop.open {
+      display: block;
+    }
+
+    @media (max-width: 960px) {
+      .sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: 264px;
+        transform: translateX(-100%);
+        z-index: 60;
+        box-shadow: 12px 0 36px rgba(0, 0, 0, 0.55);
+      }
+
+      .sidebar.collapsed {
+        width: 264px;
+      }
+
+      .sidebar.collapsed .brand-text,
+      .sidebar.collapsed .nav-group-label,
+      .sidebar.collapsed .nav-label,
+      .sidebar.collapsed .sidebar-footer-text {
+        display: revert;
+      }
+
+      .sidebar.collapsed .sidebar-header {
+        flex-direction: row;
+        padding: 4px 6px 14px;
+      }
+
+      .sidebar.collapsed .nav-tab {
+        justify-content: flex-start;
+        padding: 9px 11px;
+      }
+
+      .sidebar.mobile-open {
+        transform: translateX(0);
+      }
+
+      .mobile-menu-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 7px 10px;
+      }
+
+      .mobile-close-btn {
+        display: inline-flex;
+      }
+
+      #sidebarCollapseBtn {
+        display: none;
+      }
     }
 
     .dash-panel {
@@ -720,40 +961,153 @@
     })();
   </script>
   {% endif %}
-  <div class="container">
-    <header>
-      <div class="title-group">
-        <h1>D2D-Aided LoRa Update Broadcast System</h1>
-        <p>Raptor-Coded Cooperative FUOTA Control Plane &bull; Raspberry Pi 5 + E22-900T22D / SimRadio</p>
-      </div>
-      <div class="header-controls">
-        <span id="topologyPill" class="pill"><span class="dot"></span>TX &rarr; H1 &rarr; RX</span>
-        <div class="segmented" title="Select Hardware E22 or Local SimRadio">
-          <button id="modeE22Btn" type="button" onclick="setDriver('e22')">E22 Hardware</button>
-          <button id="modeSimBtn" type="button" onclick="setDriver('sim')">Local Sim</button>
+  <div class="admin-shell">
+    <div id="sidebarBackdrop" class="sidebar-backdrop" onclick="closeMobileSidebar()"></div>
+    <!-- Left Vertical Sidebar -->
+    <aside id="adminSidebar" class="sidebar" aria-label="Admin Portal Sidebar">
+      <div>
+        <div class="sidebar-header">
+          <div class="sidebar-brand">
+            <div class="brand-icon" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9" />
+                <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5" />
+                <circle cx="12" cy="12" r="2" />
+                <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5" />
+                <path d="M19.1 4.9C23 8.8 23 15.2 19.1 19.1" />
+              </svg>
+            </div>
+            <div class="brand-text">
+              <span class="brand-name">LoRaMesh</span>
+              <span class="brand-sub">Admin Control</span>
+            </div>
+          </div>
+          <button id="sidebarCollapseBtn" type="button" class="sidebar-toggle-btn" onclick="toggleSidebarCollapse()" title="Collapse or expand sidebar" aria-label="Toggle sidebar" aria-expanded="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+          </button>
+          <button id="mobileCloseBtn" type="button" class="sidebar-toggle-btn mobile-close-btn" onclick="closeMobileSidebar()" aria-label="Close navigation menu">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
         </div>
-        <button id="simClusterBtn" type="button" class="btn" onclick="toggleSimCluster()" style="display:none;">
-          Start Local Sim Nodes
-        </button>
-        {% if current_user %}
-        <span class="pill" title="Signed-in account"><span class="dot" style="color:var(--accent);"></span>{{ current_user.username }} ({{ current_user.role }})</span>
-        <form method="POST" action="/logout" style="margin:0;">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-          <button type="submit" class="btn">Logout</button>
-        </form>
-        {% endif %}
-      </div>
-    </header>
 
-    <!-- Section Navigation -->
-    <nav class="dashboard-nav" aria-label="Admin Dashboard Sections">
-      <button type="button" class="nav-tab active" data-section="overview" onclick="switchSection('overview')">Overview</button>
-      <button type="button" class="nav-tab" data-section="users" onclick="switchSection('users')">User Management</button>
-      <button type="button" class="nav-tab" data-section="nodes" onclick="switchSection('nodes')">Node Management</button>
-      <button type="button" class="nav-tab" data-section="config" onclick="switchSection('config')">LoRa Configuration</button>
-      <button type="button" class="nav-tab" data-section="broadcast" onclick="switchSection('broadcast')">Broadcast Control</button>
-      <button type="button" class="nav-tab" data-section="logs" onclick="switchSection('logs')">Logs</button>
-    </nav>
+        <nav class="dashboard-nav" aria-label="Admin Dashboard Sections">
+          <div class="nav-group">
+            <span class="nav-group-label">Dashboard</span>
+            <button type="button" class="nav-tab active" data-section="overview" title="Overview" onclick="switchSection('overview')">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="7" rx="1" />
+                <rect x="14" y="3" width="7" height="7" rx="1" />
+                <rect x="14" y="14" width="7" height="7" rx="1" />
+                <rect x="3" y="14" width="7" height="7" rx="1" />
+              </svg>
+              <span class="nav-label">Overview</span>
+            </button>
+          </div>
+
+          <div class="nav-group">
+            <span class="nav-group-label">Management</span>
+            <button type="button" class="nav-tab" data-section="users" title="User Management" onclick="switchSection('users')">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+              </svg>
+              <span class="nav-label">User Management</span>
+            </button>
+            <button type="button" class="nav-tab" data-section="nodes" title="Node Management" onclick="switchSection('nodes')">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="2" y="3" width="20" height="7" rx="2" />
+                <rect x="2" y="14" width="20" height="7" rx="2" />
+                <line x1="6" y1="6.5" x2="6.01" y2="6.5" />
+                <line x1="6" y1="17.5" x2="6.01" y2="17.5" />
+              </svg>
+              <span class="nav-label">Node Management</span>
+            </button>
+          </div>
+
+          <div class="nav-group">
+            <span class="nav-group-label">Radio &amp; Operations</span>
+            <button type="button" class="nav-tab" data-section="config" title="LoRa Configuration" onclick="switchSection('config')">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <line x1="4" y1="21" x2="4" y2="14" />
+                <line x1="4" y1="10" x2="4" y2="3" />
+                <line x1="12" y1="21" x2="12" y2="12" />
+                <line x1="12" y1="8" x2="12" y2="3" />
+                <line x1="20" y1="21" x2="20" y2="16" />
+                <line x1="20" y1="12" x2="20" y2="3" />
+                <line x1="1" y1="14" x2="7" y2="14" />
+                <line x1="9" y1="8" x2="15" y2="8" />
+                <line x1="17" y1="16" x2="23" y2="16" />
+              </svg>
+              <span class="nav-label">LoRa Configuration</span>
+            </button>
+            <button type="button" class="nav-tab" data-section="broadcast" title="Broadcast Control" onclick="switchSection('broadcast')">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+                <path d="M1.42 9a16 16 0 0 1 21.16 0" />
+                <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+                <line x1="12" y1="20" x2="12.01" y2="20" />
+              </svg>
+              <span class="nav-label">Broadcast Control</span>
+            </button>
+            <button type="button" class="nav-tab" data-section="logs" title="Logs" onclick="switchSection('logs')">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <polyline points="4 17 10 11 4 5" />
+                <line x1="12" y1="19" x2="20" y2="19" />
+              </svg>
+              <span class="nav-label">Logs</span>
+            </button>
+          </div>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <span class="dot" style="color:var(--green);"></span>
+        <span class="sidebar-footer-text">D2D LoRaMesh &bull; Control Plane</span>
+      </div>
+    </aside>
+
+    <!-- Right Main Content Area -->
+    <div class="admin-main">
+      <div class="container">
+        <header>
+          <div style="display:flex; align-items:center; gap:12px;">
+            <button id="mobileMenuBtn" type="button" class="btn mobile-menu-btn" onclick="openMobileSidebar()" aria-label="Open navigation menu">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+            </button>
+            <div class="title-group">
+              <h1>D2D-Aided LoRa Update Broadcast System</h1>
+              <p>Raptor-Coded Cooperative FUOTA Control Plane &bull; Raspberry Pi 5 + E22-900T22D / SimRadio</p>
+            </div>
+          </div>
+          <div class="header-controls">
+            <span id="topologyPill" class="pill"><span class="dot"></span>TX &rarr; H1 &rarr; RX</span>
+            <div class="segmented" title="Select Hardware E22 or Local SimRadio">
+              <button id="modeE22Btn" type="button" onclick="setDriver('e22')">E22 Hardware</button>
+              <button id="modeSimBtn" type="button" onclick="setDriver('sim')">Local Sim</button>
+            </div>
+            <button id="simClusterBtn" type="button" class="btn" onclick="toggleSimCluster()" style="display:none;">
+              Start Local Sim Nodes
+            </button>
+            {% if current_user %}
+            <span class="pill" title="Signed-in account"><span class="dot" style="color:var(--accent);"></span>{{ current_user.username }} ({{ current_user.role }})</span>
+            <form method="POST" action="/logout" style="margin:0;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+              <button type="submit" class="btn">Logout</button>
+            </form>
+            {% endif %}
+          </div>
+        </header>
 
     <!-- 1. Overview Section -->
     <div id="panel-overview" class="dash-panel active">
@@ -1078,6 +1432,8 @@
         <pre id="logOutput" class="log-box tall">Waiting for broadcast...</pre>
       </section>
     </div>
+      </div>
+    </div>
   </div>
 
   <!-- Node IP Editor Modal -->
@@ -1191,6 +1547,31 @@
 
     const VALID_SECTIONS = ['overview', 'users', 'nodes', 'config', 'broadcast', 'logs'];
 
+    function toggleSidebarCollapse() {
+      const sb = document.getElementById('adminSidebar');
+      const btn = document.getElementById('sidebarCollapseBtn');
+      if (!sb) return;
+      const collapsed = sb.classList.toggle('collapsed');
+      if (btn) btn.setAttribute('aria-expanded', String(!collapsed));
+      try {
+        localStorage.setItem('loramesh_sidebar_collapsed', collapsed ? '1' : '0');
+      } catch (e) { }
+    }
+
+    function openMobileSidebar() {
+      const sb = document.getElementById('adminSidebar');
+      const bd = document.getElementById('sidebarBackdrop');
+      if (sb) sb.classList.add('mobile-open');
+      if (bd) bd.classList.add('open');
+    }
+
+    function closeMobileSidebar() {
+      const sb = document.getElementById('adminSidebar');
+      const bd = document.getElementById('sidebarBackdrop');
+      if (sb) sb.classList.remove('mobile-open');
+      if (bd) bd.classList.remove('open');
+    }
+
     function switchSection(section) {
       if (!VALID_SECTIONS.includes(section)) section = 'overview';
       document.querySelectorAll('.nav-tab').forEach(btn => {
@@ -1199,6 +1580,7 @@
       document.querySelectorAll('.dash-panel').forEach(panel => {
         panel.classList.toggle('active', panel.id === `panel-${section}`);
       });
+      closeMobileSidebar();
       try {
         history.replaceState(null, '', `#${section}`);
       } catch (e) { }
@@ -1958,8 +2340,19 @@
         closeNodeEditor();
         closeUserEditModal();
         closeUserPwModal();
+        closeMobileSidebar();
       }
     });
+
+    // Restore sidebar collapsed preference on desktop
+    try {
+      if (localStorage.getItem('loramesh_sidebar_collapsed') === '1') {
+        const sb = document.getElementById('adminSidebar');
+        const btn = document.getElementById('sidebarCollapseBtn');
+        if (sb) sb.classList.add('collapsed');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+      }
+    } catch (e) { }
 
     // Boot
     const initialSection = (window.location.hash || '').replace(/^#/, '');

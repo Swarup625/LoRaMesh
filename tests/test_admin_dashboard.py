@@ -175,6 +175,77 @@ class AdminDashboardIntegrationTestCase(unittest.TestCase):
         self.assertIn('id="nodesGrid"', nodes_panel)
         self.assertIn('id="lastPollLabel"', nodes_panel)
 
+    def test_vertical_sidebar_navigation_in_real_and_demo_admin_modes(self):
+        # 1. Real Admin mode
+        c_real = self._logged_in_admin()
+        real_html = c_real.get("/admin").get_data(as_text=True)
+        for needle in (
+            'id="adminSidebar"',
+            'id="sidebarCollapseBtn"',
+            'id="mobileMenuBtn"',
+            'id="mobileCloseBtn"',
+            'id="sidebarBackdrop"',
+            "LoRaMesh",
+            "Admin Control",
+            "Dashboard",
+            "Management",
+            "Radio &amp; Operations",
+            "toggleSidebarCollapse()",
+            "openMobileSidebar()",
+            "closeMobileSidebar()",
+        ):
+            self.assertIn(needle, real_html)
+        self.assertNotIn('id="demoSessionBanner"', real_html)
+
+        # 2. Demo Admin mode (one-click demo login -> /admin)
+        c_demo = self.flask_app.test_client()
+        tok = _extract_token(c_demo, "/")
+        r_login = c_demo.post("/demo/login/admin", data={"csrf_token": tok})
+        self.assertEqual(r_login.status_code, 302)
+        self.assertEqual(r_login.headers["Location"], "/admin")
+        demo_html = c_demo.get("/admin").get_data(as_text=True)
+        self.assertIn('id="demoSessionBanner"', demo_html)
+        self.assertIn('id="exitDemoBtn"', demo_html)
+        self.assertIn('id="adminSidebar"', demo_html)
+        for section_key in ("overview", "users", "nodes", "config", "broadcast", "logs"):
+            self.assertIn(f'data-section="{section_key}"', demo_html)
+            self.assertIn(f'id="panel-{section_key}"', demo_html)
+
+    def test_sidebar_structure_exact_six_nav_buttons_no_duplicates_and_responsive_hooks(self):
+        c = self._logged_in_admin()
+        rendered = c.get("/admin").get_data(as_text=True)
+
+        # Exactly six navigation buttons, all inside #adminSidebar (no old horizontal nav)
+        nav_sections = re.findall(r'class="[^"]*\bnav-tab\b[^"]*"[^>]*data-section="([^"]+)"', rendered)
+        self.assertEqual(nav_sections, ["overview", "users", "nodes", "config", "broadcast", "logs"])
+        sidebar_block = rendered.split('id="adminSidebar"')[1].split("</aside>")[0]
+        sidebar_nav_sections = re.findall(r'data-section="([^"]+)"', sidebar_block)
+        self.assertEqual(sidebar_nav_sections, ["overview", "users", "nodes", "config", "broadcast", "logs"])
+
+        # admin-shell contains sidebarBackdrop, adminSidebar, and admin-main as siblings in order
+        shell_idx = rendered.index('class="admin-shell"')
+        backdrop_idx = rendered.index('id="sidebarBackdrop"')
+        sidebar_idx = rendered.index('id="adminSidebar"')
+        main_idx = rendered.index('class="admin-main"')
+        self.assertTrue(shell_idx < backdrop_idx < sidebar_idx < main_idx)
+
+        # No duplicate simClusterBtn or logout controls
+        self.assertEqual(rendered.count('id="simClusterBtn"'), 1)
+        self.assertEqual(rendered.count('action="/logout"'), 1)
+
+        # Panel switching & responsive/collapse persistence hooks present
+        for hook in (
+            "function switchSection(section)",
+            "VALID_SECTIONS = ['overview', 'users', 'nodes', 'config', 'broadcast', 'logs']",
+            "localStorage.setItem('loramesh_sidebar_collapsed'",
+            "localStorage.getItem('loramesh_sidebar_collapsed')",
+            "sb.classList.toggle('collapsed')",
+            "sb.classList.add('mobile-open')",
+            "sb.classList.remove('mobile-open')",
+            "@media (max-width: 960px)",
+        ):
+            self.assertIn(hook, rendered)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
