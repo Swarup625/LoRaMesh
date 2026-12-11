@@ -1241,8 +1241,10 @@
               Connected Raspberry Pi fleet, relay helper selection, and LAN address registry
             </div>
           </div>
-          <div style="display:flex; gap:8px; align-items:center;">
+          <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
             <span id="lastPollLabel" style="font-size:0.78rem; color:var(--muted);">Polling every 3s...</span>
+            <button id="addRelayBtn" type="button" class="btn btn-xs" onclick="openNodeEditor('relay')">+ Add Relay</button>
+            <button id="addReceiverBtn" type="button" class="btn btn-xs" onclick="openNodeEditor('receiver')">+ Add Receiver</button>
             <button type="button" class="btn" onclick="openNodeEditor()">Edit Node IPs</button>
           </div>
         </div>
@@ -1438,23 +1440,30 @@
 
   <!-- Node IP Editor Modal -->
   <div id="nodeModal" class="modal-backdrop">
-    <div class="modal">
+    <div class="modal" style="max-width:780px;">
       <div class="card-header">
-        <h2>Edit Raspberry Pi Node Addresses</h2>
+        <h2>Manage Raspberry Pi Nodes</h2>
         <button type="button" class="btn" onclick="closeNodeEditor()">Close</button>
       </div>
       <p style="margin:0; font-size:0.82rem; color:var(--muted);">
-        Configure the LAN IP and port (default <code>5001</code>) for each Relay and Receiver Pi running
-        <code>node_agent.py</code>. Changes persist to <code>nodes.json</code>.
+        Add, remove, or edit Relay and Receiver nodes running <code>node_agent.py</code>.
+        Existing node IDs are preserved; at least one enabled receiver is required. Changes persist to <code>nodes.json</code>.
       </p>
+      <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+        <button id="modalAddRelayBtn" type="button" class="btn btn-xs" onclick="addNodeEditorRow('relay')">+ Add Relay</button>
+        <button id="modalAddReceiverBtn" type="button" class="btn btn-xs" onclick="addNodeEditorRow('receiver')">+ Add Receiver</button>
+      </div>
+      <div id="nodeEditorError" class="alert-box"></div>
       <table class="ip-table">
         <thead>
           <tr>
-            <th>Role</th>
+            <th style="width:58px;">ID</th>
+            <th style="width:92px;">Role</th>
             <th>Label</th>
             <th>Host / IP</th>
-            <th style="width:85px;">Port</th>
-            <th style="width:70px;">Enabled</th>
+            <th style="width:88px;">Port</th>
+            <th style="width:68px;">Enabled</th>
+            <th style="width:76px;">Action</th>
           </tr>
         </thead>
         <tbody id="nodeEditorBody"></tbody>
@@ -1538,7 +1547,9 @@
 
     let currentDriver = 'sim';
     let fleetState = { tx_ready: false, nodes: [], sim_agents_running: false };
-    let selectedHelpers = new Set([0]);
+    let selectedHelpers = new Set();
+    let knownRelayIds = new Set();
+    let editorNodes = [];
     let uploadedFile = null;
     let logPollTimer = null;
     let activeLogTab = 'tx';
@@ -1718,10 +1729,23 @@
       const grid = document.getElementById('nodesGrid');
       const nodes = fleetState.nodes || [];
 
-      // Keep selectedHelpers synced with enabled relays on first load
-      const enabledRelays = nodes.filter(n => n.role === 'relay' && n.enabled).map(n => n.id);
-      if (selectedHelpers.size === 1 && selectedHelpers.has(0) && enabledRelays.length > 1) {
-        enabledRelays.forEach(id => selectedHelpers.add(id));
+      // Dynamically sync selectedHelpers for arbitrary relay IDs (never assume ID 0)
+      const enabledRelayIds = new Set(nodes.filter(n => n.role === 'relay' && n.enabled).map(n => Number(n.id)));
+      for (const id of enabledRelayIds) {
+        if (!knownRelayIds.has(id)) {
+          selectedHelpers.add(id);
+          knownRelayIds.add(id);
+        }
+      }
+      for (const id of Array.from(selectedHelpers)) {
+        if (!enabledRelayIds.has(id)) {
+          selectedHelpers.delete(id);
+        }
+      }
+      for (const id of Array.from(knownRelayIds)) {
+        if (!enabledRelayIds.has(id)) {
+          knownRelayIds.delete(id);
+        }
       }
 
       const txBadge = fleetState.tx_ready
@@ -1751,7 +1775,7 @@
         }
 
         const isRelay = node.role === 'relay';
-        const checked = isRelay && selectedHelpers.has(node.id) && node.enabled;
+        const checked = isRelay && selectedHelpers.has(Number(node.id)) && node.enabled;
         const control = isRelay
           ? `<label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
                <input type="checkbox" ${checked ? 'checked' : ''} ${!node.enabled ? 'disabled' : ''}
@@ -1780,14 +1804,15 @@
     }
 
     function toggleHelper(id, isChecked) {
-      if (isChecked) selectedHelpers.add(id);
-      else selectedHelpers.delete(id);
+      const nid = Number(id);
+      if (isChecked) selectedHelpers.add(nid);
+      else selectedHelpers.delete(nid);
       updateTopologyPill();
     }
 
     function updateTopologyPill() {
       const nodes = fleetState.nodes || [];
-      const activeRelays = nodes.filter(n => n.role === 'relay' && n.enabled && selectedHelpers.has(n.id));
+      const activeRelays = nodes.filter(n => n.role === 'relay' && n.enabled && selectedHelpers.has(Number(n.id)));
       const pill = document.getElementById('topologyPill');
       if (activeRelays.length === 0) {
         pill.innerHTML = '<span class="dot"></span>TX &rarr; RX (Direct)';
@@ -1855,8 +1880,8 @@
       }
       const nodes = fleetState.nodes || [];
       const activeIds = nodes
-        .filter(n => n.role === 'relay' && n.enabled && selectedHelpers.has(n.id))
-        .map(n => n.id);
+        .filter(n => n.role === 'relay' && n.enabled && selectedHelpers.has(Number(n.id)))
+        .map(n => Number(n.id));
 
       const form = new FormData();
       form.append('file', uploadedFile);
@@ -1986,44 +2011,208 @@
       } catch (e) { }
     }
 
-    function openNodeEditor() {
+    function showNodeEditorError(msg) {
+      const el = document.getElementById('nodeEditorError');
+      if (!el) return;
+      el.textContent = msg || '';
+      el.classList.toggle('visible', Boolean(msg));
+    }
+
+    function nextAvailableNodeId(nodes) {
+      const used = new Set(nodes.map(n => Number(n.id)).filter(Number.isFinite));
+      let candidate = used.size ? Math.max(...used) + 1 : 0;
+      while (used.has(candidate)) candidate += 1;
+      return candidate;
+    }
+
+    function nextAvailablePort(nodes) {
+      const used = new Set(nodes.map(n => Number(n.port)).filter(Number.isFinite));
+      let port = 5001;
+      while (used.has(port) && port < 65535) port += 1;
+      return port;
+    }
+
+    function syncEditorNodesFromDom() {
+      const rows = Array.from(document.querySelectorAll('#nodeEditorBody tr'));
+      if (rows.length !== editorNodes.length) return;
+      editorNodes = editorNodes.map((n, idx) => {
+        const row = rows[idx];
+        return {
+          id: Number(n.id),
+          role: n.role,
+          label: row.querySelector('.ed-label').value.trim(),
+          host: row.querySelector('.ed-host').value.trim(),
+          port: parseInt(row.querySelector('.ed-port').value, 10),
+          enabled: row.querySelector('.ed-enabled').checked,
+        };
+      });
+    }
+
+    function renderNodeEditorRows() {
       const tbody = document.getElementById('nodeEditorBody');
-      tbody.innerHTML = (fleetState.nodes || []).map((n, idx) => `
-        <tr data-idx="${idx}">
+      const enabledReceivers = editorNodes.filter(n => n.role === 'receiver' && n.enabled).length;
+      tbody.innerHTML = editorNodes.map((n, idx) => {
+        const isLastEnabledRx = n.role === 'receiver' && n.enabled && enabledReceivers <= 1;
+        return `
+        <tr data-idx="${idx}" data-node-id="${Number(n.id)}">
+          <td style="font-family:var(--mono); color:var(--muted);">#${Number(n.id)}</td>
           <td><strong>${escapeHtml(n.role.toUpperCase())}</strong></td>
           <td><input type="text" class="ed-label" value="${escapeHtml(n.label)}" /></td>
           <td><input type="text" class="ed-host" value="${escapeHtml(n.host)}" /></td>
-          <td><input type="number" class="ed-port" value="${Number(n.port)}" /></td>
-          <td><input type="checkbox" class="ed-enabled" ${n.enabled ? 'checked' : ''} ${n.role === 'receiver' ? 'disabled' : ''} /></td>
-        </tr>
-      `).join('');
+          <td><input type="number" class="ed-port" min="1024" max="65535" value="${Number(n.port)}" /></td>
+          <td>
+            <input type="checkbox" class="ed-enabled" ${n.enabled ? 'checked' : ''}
+              onchange="onNodeEditorEnabledChange(${idx}, this)" />
+          </td>
+          <td>
+            <button type="button" class="btn btn-xs btn-danger"
+              onclick="removeNodeEditorRow(${idx})"
+              ${isLastEnabledRx ? 'title="At least one enabled receiver is required"' : ''}>Remove</button>
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    function openNodeEditor(initialAddRole) {
+      showNodeEditorError('');
+      editorNodes = (fleetState.nodes || []).map(n => ({
+        id: Number(n.id),
+        role: n.role,
+        label: n.label || `${n.role} ${n.id}`,
+        host: n.host || '127.0.0.1',
+        port: Number(n.port || 5001),
+        enabled: Boolean(n.enabled),
+      }));
+      renderNodeEditorRows();
       document.getElementById('nodeModal').classList.add('open');
+      if (initialAddRole === 'relay' || initialAddRole === 'receiver') {
+        addNodeEditorRow(initialAddRole);
+      }
+    }
+
+    function addNodeEditorRow(role) {
+      syncEditorNodesFromDom();
+      showNodeEditorError('');
+      if (editorNodes.length >= 256) {
+        showNodeEditorError('Maximum protocol limit of 256 ED nodes reached.');
+        return;
+      }
+      const nextId = nextAvailableNodeId(editorNodes);
+      const nextPort = nextAvailablePort(editorNodes);
+      const roleCount = editorNodes.filter(n => n.role === role).length + 1;
+      editorNodes.push({
+        id: nextId,
+        role: role,
+        label: `${role === 'relay' ? 'Relay' : 'Receiver'} Node-${roleCount}`,
+        host: '127.0.0.1',
+        port: nextPort,
+        enabled: true,
+      });
+      renderNodeEditorRows();
+    }
+
+    function onNodeEditorEnabledChange(idx, checkbox) {
+      syncEditorNodesFromDom();
+      const enabledReceivers = editorNodes.filter(n => n.role === 'receiver' && n.enabled).length;
+      if (editorNodes[idx] && editorNodes[idx].role === 'receiver' && !checkbox.checked && enabledReceivers < 1) {
+        editorNodes[idx].enabled = true;
+        checkbox.checked = true;
+        showNodeEditorError('At least one enabled receiver node is required.');
+        return;
+      }
+      showNodeEditorError('');
+      renderNodeEditorRows();
+    }
+
+    function removeNodeEditorRow(idx) {
+      syncEditorNodesFromDom();
+      const target = editorNodes[idx];
+      if (!target) return;
+      const remainingEnabledRx = editorNodes.filter((n, i) => i !== idx && n.role === 'receiver' && n.enabled).length;
+      if (remainingEnabledRx < 1) {
+        showNodeEditorError('Cannot remove the last enabled receiver node.');
+        return;
+      }
+      if (!window.confirm(`Remove ${target.role} node "${target.label}" (ID ${target.id})?`)) {
+        return;
+      }
+      showNodeEditorError('');
+      editorNodes.splice(idx, 1);
+      renderNodeEditorRows();
     }
 
     function closeNodeEditor() {
+      showNodeEditorError('');
       document.getElementById('nodeModal').classList.remove('open');
     }
 
     async function saveNodeEditor() {
-      const rows = Array.from(document.querySelectorAll('#nodeEditorBody tr'));
-      const updatedNodes = (fleetState.nodes || []).map((n, idx) => {
-        const row = rows[idx];
-        return {
-          id: n.id,
-          role: n.role,
-          label: row.querySelector('.ed-label').value.trim() || n.label,
-          host: row.querySelector('.ed-host').value.trim() || n.host,
-          port: parseInt(row.querySelector('.ed-port').value, 10) || n.port,
-          enabled: n.role === 'receiver' ? true : row.querySelector('.ed-enabled').checked,
-        };
-      });
-      await fetch('/api/nodes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ driver: currentDriver, nodes: updatedNodes }),
-      });
-      closeNodeEditor();
-      await fetchNodes();
+      syncEditorNodesFromDom();
+      showNodeEditorError('');
+
+      if (!editorNodes.length) {
+        showNodeEditorError('At least one enabled receiver node is required.');
+        return;
+      }
+      const seenIds = new Set();
+      const seenEndpoints = new Set();
+      let enabledRx = 0;
+      let enabledTotal = 0;
+      for (const n of editorNodes) {
+        if (!Number.isInteger(n.id) || n.id < 0 || seenIds.has(n.id)) {
+          showNodeEditorError(`Duplicate or invalid node ID: ${n.id}.`);
+          return;
+        }
+        seenIds.add(n.id);
+        if (n.role !== 'relay' && n.role !== 'receiver') {
+          showNodeEditorError(`Node #${n.id} has an invalid role: ${n.role}.`);
+          return;
+        }
+        if (!n.host) {
+          showNodeEditorError(`Node #${n.id} requires a valid host/IP.`);
+          return;
+        }
+        if (!Number.isInteger(n.port) || n.port < 1024 || n.port > 65535) {
+          showNodeEditorError(`Node #${n.id} port must be between 1024 and 65535.`);
+          return;
+        }
+        const ep = `${n.host.toLowerCase()}:${n.port}`;
+        if (seenEndpoints.has(ep)) {
+          showNodeEditorError(`Duplicate endpoint ${n.host}:${n.port}.`);
+          return;
+        }
+        seenEndpoints.add(ep);
+        if (!n.label) n.label = `${n.role === 'relay' ? 'Relay' : 'Receiver'} ${n.id}`;
+        if (n.enabled) {
+          enabledTotal += 1;
+          if (n.role === 'receiver') enabledRx += 1;
+        }
+      }
+      if (enabledRx < 1) {
+        showNodeEditorError('At least one enabled receiver node is required.');
+        return;
+      }
+      if (enabledTotal > 256) {
+        showNodeEditorError('Enabled ED participants cannot exceed 256.');
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/nodes', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ driver: currentDriver, nodes: editorNodes }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showNodeEditorError(data.error || `Failed to save nodes (HTTP ${res.status}).`);
+          return;
+        }
+        closeNodeEditor();
+        await fetchNodes();
+      } catch (err) {
+        showNodeEditorError('Failed to save nodes: ' + err.message);
+      }
     }
 
     // User Management

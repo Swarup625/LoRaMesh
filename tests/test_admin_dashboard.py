@@ -4,6 +4,8 @@ from collections import Counter
 from html.parser import HTMLParser
 import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -243,6 +245,118 @@ class AdminDashboardIntegrationTestCase(unittest.TestCase):
             "@media (max-width: 960px)",
         ):
             self.assertIn(hook, rendered)
+
+    def test_dynamic_node_management_ui_controls_helpers_and_protections(self):
+        c = self._logged_in_admin()
+        rendered = c.get("/admin").get_data(as_text=True)
+
+        # 1. Clean modal structure: single #nodeModal, single heading, exact 7 columns
+        self.assertEqual(rendered.count('id="nodeModal"'), 1)
+        modal_html = rendered.split('id="nodeModal"')[1].split("<!-- Edit User Modal -->")[0]
+        self.assertEqual(modal_html.count("<h2>"), 1)
+        self.assertIn("<h2>Manage Raspberry Pi Nodes</h2>", modal_html)
+        headers = re.findall(r"<th[^>]*>([^<]+)</th>", modal_html)
+        self.assertEqual(headers, ["ID", "Role", "Label", "Host / IP", "Port", "Enabled", "Action"])
+
+        # 2. Add/Remove Relay & Receiver UI controls in Node Management & modal
+        for needle in (
+            'id="addRelayBtn"',
+            'id="addReceiverBtn"',
+            'id="modalAddRelayBtn"',
+            'id="modalAddReceiverBtn"',
+            'id="nodeEditorError"',
+            "openNodeEditor('relay')",
+            "openNodeEditor('receiver')",
+            "addNodeEditorRow('relay')",
+            "addNodeEditorRow('receiver')",
+            "function removeNodeEditorRow(idx)",
+        ):
+            self.assertIn(needle, rendered)
+
+        # 3. Zero duplicate JS function or top-level variable declarations
+        scripts = re.findall(r"<script[^>]*>(.*?)</script>", rendered, re.S)
+        self.assertGreaterEqual(len(scripts), 1)
+        combined_js = "\n".join(scripts)
+        func_counts = Counter(re.findall(r"(?:async\s+)?function\s+([A-Za-z0-9_$]+)\s*\(", combined_js))
+        dup_funcs = {k: v for k, v in func_counts.items() if v > 1}
+        self.assertEqual(dup_funcs, {}, f"Duplicate JS function declarations: {dup_funcs}")
+
+        top_var_counts = Counter(re.findall(r"^    (?:let|const|var)\s+([A-Za-z0-9_$]+)\b", combined_js, re.M))
+        dup_vars = {k: v for k, v in top_var_counts.items() if v > 1}
+        self.assertEqual(dup_vars, {}, f"Duplicate top-level JS variable declarations: {dup_vars}")
+
+        # 4. Dynamic ID & port suggestion helpers + arbitrary relay IDs (no hardcoded relay ID 0)
+        for needle in (
+            "function nextAvailableNodeId(nodes)",
+            "function nextAvailablePort(nodes)",
+            "function syncEditorNodesFromDom()",
+            "function renderNodeEditorRows()",
+            "function showNodeEditorError(msg)",
+        ):
+            self.assertIn(needle, combined_js)
+        self.assertEqual(combined_js.count("let selectedHelpers = new Set();"), 1)
+        self.assertIn("let knownRelayIds = new Set();", combined_js)
+        self.assertNotIn("new Set([0])", combined_js)
+
+        # 5. Receiver enabled checkboxes are editable with last-enabled-receiver protection
+        render_fn = combined_js.split("function renderNodeEditorRows()")[1].split("function openNodeEditor(")[0]
+        self.assertIn('class="ed-enabled"', render_fn)
+        self.assertIn("onNodeEditorEnabledChange(${idx}, this)", render_fn)
+        self.assertNotIn("n.role === 'receiver' ? 'disabled'", render_fn)
+
+        for needle in (
+            "function onNodeEditorEnabledChange(idx, checkbox)",
+            "Cannot remove the last enabled receiver node.",
+            "At least one enabled receiver node is required.",
+            "window.confirm(",
+        ):
+            self.assertIn(needle, combined_js)
+
+        # 6. saveNodeEditor validates all fields, sends exactly one PUT /api/nodes, handles errors cleanly
+        save_fn = combined_js.split("async function saveNodeEditor()")[1].split("// User Management")[0]
+        put_calls = re.findall(r"fetch\(['\"]/api/nodes['\"],\s*\{\s*method:\s*['\"]PUT['\"]", save_fn, re.S)
+        self.assertEqual(len(put_calls), 1, f"Expected exactly 1 PUT /api/nodes in saveNodeEditor, got {len(put_calls)}")
+        for check in (
+            "syncEditorNodesFromDom()",
+            "n.role !== 'relay' && n.role !== 'receiver'",
+            "n.port < 1024 || n.port > 65535",
+            "seenEndpoints.has(ep)",
+            "enabledRx < 1",
+            "enabledTotal > 256",
+            "if (!res.ok)",
+            "closeNodeEditor()",
+            "await fetchNodes()",
+        ):
+            self.assertIn(check, save_fn)
+        # Ensure error branch returns before closing modal / refreshing nodes
+        self.assertLess(save_fn.index("if (!res.ok)"), save_fn.index("closeNodeEditor()"))
+        self.assertLess(save_fn.index("closeNodeEditor()"), save_fn.index("await fetchNodes()"))
+
+        # 7. Demo Mode compatibility preserved
+        c_demo = self.flask_app.test_client()
+        tok = _extract_token(c_demo, "/")
+        r_login = c_demo.post("/demo/login/admin", data={"csrf_token": tok})
+        self.assertEqual(r_login.status_code, 302)
+        demo_html = c_demo.get("/admin").get_data(as_text=True)
+        self.assertIn('id="demoSessionBanner"', demo_html)
+        self.assertIn('id="exitDemoBtn"', demo_html)
+        self.assertIn('id="addRelayBtn"', demo_html)
+        self.assertIn('id="addReceiverBtn"', demo_html)
+        self.assertEqual(demo_html.count('id="nodeModal"'), 1)
+
+        # 8. Embedded JS passes node --check syntax validation
+        node_bin = shutil.which("node")
+        if node_bin:
+            for idx, script_src in enumerate(scripts):
+                js_path = os.path.join(self.tmpdir.name, f"admin_script_{idx}.js")
+                with open(js_path, "w", encoding="utf-8") as fh:
+                    fh.write(script_src)
+                proc = subprocess.run([node_bin, "--check", js_path], capture_output=True, text=True)
+                self.assertEqual(
+                    proc.returncode,
+                    0,
+                    f"node --check failed on script block {idx}: {proc.stderr}",
+                )
 
 
 if __name__ == "__main__":

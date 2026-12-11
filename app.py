@@ -333,8 +333,19 @@ class BroadcastOrchestrator:
     def start_sim_agents(self):
         self.stop_sim_agents()
         with self.lock:
-            nodes = list(self.nodes_cfg.get("nodes", []))
-            for node in nodes:
+            enabled_nodes = [
+                n for n in self.nodes_cfg.get("nodes", []) if bool(n.get("enabled", True))
+            ]
+        seen_ports = set()
+        for node in enabled_nodes:
+            port = int(node["port"])
+            if port in seen_ports:
+                raise ValueError(f"Duplicate local simulation port {port}.")
+            seen_ports.add(port)
+
+        started = {}
+        try:
+            for node in enabled_nodes:
                 nid = int(node["id"])
                 role = node["role"]
                 port = int(node["port"])
@@ -356,10 +367,37 @@ class BroadcastOrchestrator:
                 ]
                 log_file = os.path.join(work_dir, "agent.log")
                 os.makedirs(work_dir, exist_ok=True)
-                lf = open(log_file, "w", encoding="utf-8")
-                proc = subprocess.Popen(cmd, cwd=BASE_DIR, stdout=lf, stderr=subprocess.STDOUT)
-                lf.close()
-                self.sim_agents[nid] = proc
+                with open(log_file, "w", encoding="utf-8") as lf:
+                    proc = subprocess.Popen(cmd, cwd=BASE_DIR, stdout=lf, stderr=subprocess.STDOUT)
+                started[nid] = proc
+        except Exception:
+            for proc in started.values():
+                try:
+                    if proc.poll() is None:
+                        proc.terminate()
+                        try:
+                            proc.wait(timeout=2.0)
+                        except subprocess.TimeoutExpired:
+                            proc.kill()
+                            try:
+                                proc.wait(timeout=1.0)
+                            except Exception:
+                                pass
+                        else:
+                            if proc.poll() is None:
+                                proc.kill()
+                                try:
+                                    proc.wait(timeout=1.0)
+                                except Exception:
+                                    pass
+                except Exception:
+                    pass
+            with self.lock:
+                self.sim_agents.clear()
+            raise
+
+        with self.lock:
+            self.sim_agents = started
 
     def stop_sim_agents(self):
         with self.lock:
@@ -679,15 +717,13 @@ def api_admin_update_user(user_id):
     return jsonify({"status": "updated", "user": updated}), 200
 
 
-@app.get("/api/nodes")
-@role_required("admin")
-def api_nodes():
-    cfg = ORCH.nodes_cfg
-    driver = request.args.get("driver") or cfg.get("driver", "sim")
-    tx_ready, tx_err = _probe_tx_ready(driver)
+MAX_PROTOCOL_EDS = 256  # 8-bit sender (ed_index) wire limit: 0..255
+MAX_ESI_VALUE = 65535   # 16-bit ESI wire limit (Eq. 10-11)
 
-    results = []
-    for node in cfg.get("nodes", []):
+
+def _ping_node(node, driver, *, include_addr=True):
+    """Query a single node agent's /ping endpoint with 1.5s timeout."""
+    if include_addr:
         entry = {
             "id": node["id"],
             "role": node["role"],
@@ -699,20 +735,126 @@ def api_nodes():
             "lora_ready": False,
             "busy": False,
         }
-        try:
-            resp = requests.get(_node_url(node, "/ping"), params={"driver": driver}, timeout=1.5)
-            if resp.status_code == 200:
-                data = resp.json()
-                entry["online"] = bool(data.get("online", True))
-                entry["lora_ready"] = bool(data.get("lora_ready", False))
-                entry["busy"] = bool(data.get("busy", False))
-                if data.get("error"):
-                    entry["error"] = data["error"]
+    else:
+        entry = {
+            "id": int(node["id"]),
+            "label": node.get("label", f"Receiver {node['id']}"),
+            "online": False,
+            "lora_ready": False,
+            "busy": False,
+        }
+    try:
+        resp = requests.get(_node_url(node, "/ping"), params={"driver": driver}, timeout=1.5)
+        if resp.status_code == 200:
+            data = resp.json()
+            entry["online"] = bool(data.get("online", True))
+            entry["lora_ready"] = bool(data.get("lora_ready", False))
+            entry["busy"] = bool(data.get("busy", False))
+            if data.get("error"):
+                entry["error"] = data["error"]
+        else:
+            entry["error"] = f"HTTP {resp.status_code}"
+    except requests.RequestException:
+        entry["error"] = "Unreachable"
+    return entry
+
+
+def _ping_nodes_parallel(nodes, driver, *, include_addr=True):
+    """Ping N nodes concurrently while preserving node list order."""
+    node_list = list(nodes)
+    if not node_list:
+        return []
+    if len(node_list) == 1:
+        return [_ping_node(node_list[0], driver, include_addr=include_addr)]
+    workers = min(16, len(node_list))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(lambda n: _ping_node(n, driver, include_addr=include_addr), node_list))
+
+
+def _validate_nodes_list(incoming_nodes):
+    """Validate a dynamic N-node list for POST/PUT /api/nodes."""
+    if not isinstance(incoming_nodes, list) or len(incoming_nodes) == 0:
+        return None, "nodes must be a non-empty list."
+
+    validated = []
+    seen_ids = set()
+    seen_endpoints = set()
+    enabled_relays = 0
+    enabled_receivers = 0
+
+    for idx, item in enumerate(incoming_nodes):
+        if not isinstance(item, dict):
+            return None, f"Node entry at index {idx} must be an object."
+
+        raw_id = item.get("id")
+        if not isinstance(raw_id, int) or isinstance(raw_id, bool):
+            return None, f"Node entry at index {idx} requires an integer id."
+        nid = raw_id
+        if nid < 0:
+            return None, f"Node id {nid} must be non-negative."
+        if nid in seen_ids:
+            return None, f"Duplicate node id {nid}."
+        seen_ids.add(nid)
+
+        role = str(item.get("role", "")).strip().lower()
+        if role not in ("relay", "receiver"):
+            return None, f"Node {nid} has invalid role '{role}'. Must be 'relay' or 'receiver'."
+
+        host = str(item.get("host", "127.0.0.1")).strip()
+        if not host:
+            return None, f"Node {nid} requires a non-empty host."
+
+        raw_port = item.get("port")
+        if not isinstance(raw_port, int) or isinstance(raw_port, bool):
+            return None, f"Node {nid} requires an integer port (1024-65535)."
+        port = raw_port
+        if not (1024 <= port <= 65535):
+            return None, f"Node {nid} port {port} must be between 1024 and 65535."
+
+        endpoint_key = (host.lower(), port)
+        if endpoint_key in seen_endpoints:
+            return None, f"Duplicate node endpoint {host}:{port}."
+        seen_endpoints.add(endpoint_key)
+
+        if "enabled" in item:
+            raw_enabled = item["enabled"]
+            if not isinstance(raw_enabled, bool):
+                return None, f"Node {nid} 'enabled' must be a boolean."
+            enabled = raw_enabled
+        else:
+            enabled = True
+        if enabled:
+            if role == "relay":
+                enabled_relays += 1
             else:
-                entry["error"] = f"HTTP {resp.status_code}"
-        except requests.RequestException:
-            entry["error"] = "Unreachable"
-        results.append(entry)
+                enabled_receivers += 1
+
+        label = str(item.get("label") or f"{role.title()} {nid}").strip()
+        validated.append({
+            "id": nid,
+            "role": role,
+            "label": label,
+            "host": host,
+            "port": port,
+            "enabled": enabled,
+        })
+
+    if enabled_receivers < 1:
+        return None, "At least one enabled receiver node is required."
+    if enabled_relays + 1 > MAX_PROTOCOL_EDS or (enabled_relays + enabled_receivers) > MAX_PROTOCOL_EDS:
+        return None, f"Enabled ED participants exceed maximum protocol limit of {MAX_PROTOCOL_EDS}."
+
+    return validated, None
+
+
+@app.get("/api/nodes")
+@role_required("admin")
+def api_nodes():
+    cfg = ORCH.nodes_cfg
+    driver = request.args.get("driver") or cfg.get("driver", "sim")
+    tx_ready, tx_err = _probe_tx_ready(driver)
+
+    results = _ping_nodes_parallel(cfg.get("nodes", []), driver, include_addr=True)
 
     payload = {
         "driver": driver,
@@ -729,29 +871,34 @@ def api_nodes():
 @app.route("/api/nodes", methods=["POST", "PUT"])
 @role_required("admin")
 def api_update_nodes():
-    body = request.get_json(silent=True) or {}
-    current = ORCH.nodes_cfg
-    updated = {
-        "driver": body.get("driver", current.get("driver", "sim")),
-        "nodes": [],
-    }
-    incoming_nodes = body.get("nodes")
-    if isinstance(incoming_nodes, list) and incoming_nodes:
-        for idx, item in enumerate(incoming_nodes):
-            role = item.get("role", "relay")
-            if role not in ("relay", "receiver"):
-                role = "relay"
-            updated["nodes"].append({
-                "id": int(item.get("id", idx)),
-                "role": role,
-                "label": str(item.get("label") or f"{role.title()} {idx}"),
-                "host": str(item.get("host") or "127.0.0.1").strip(),
-                "port": int(item.get("port") or 5001),
-                "enabled": bool(item.get("enabled", True)),
-            })
-    else:
-        updated["nodes"] = current.get("nodes", [])
+    if ORCH.is_running():
+        return jsonify({"error": "Cannot modify node configuration while a broadcast is in progress."}), 409
 
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "Invalid JSON request body."}), 400
+
+    current = ORCH.nodes_cfg
+    driver = body.get("driver", current.get("driver", "sim"))
+    if driver not in ("sim", "e22"):
+        return jsonify({"error": "Invalid driver. Must be 'sim' or 'e22'."}), 400
+
+    nodes_changed = False
+    if "nodes" in body:
+        validated_nodes, err = _validate_nodes_list(body["nodes"])
+        if err:
+            return jsonify({"error": err}), 400
+        nodes_out = validated_nodes
+        nodes_changed = True
+    else:
+        nodes_out = current.get("nodes", [])
+
+    updated = {
+        "driver": driver,
+        "nodes": nodes_out,
+    }
+    if nodes_changed and ORCH.sim_agents_running():
+        ORCH.stop_sim_agents()
     ORCH.update_nodes_cfg(updated)
     return jsonify({"status": "saved", **updated}), 200
 
@@ -759,11 +906,14 @@ def api_update_nodes():
 @app.post("/api/sim/start")
 @role_required("admin")
 def api_sim_start():
-    # Switch nodes.json driver to sim and point local agents to 127.0.0.1 if requested
+    # Switch nodes.json driver to sim and start local agents for enabled nodes only
     cfg = ORCH.nodes_cfg
     cfg["driver"] = "sim"
     ORCH.update_nodes_cfg(cfg)
-    ORCH.start_sim_agents()
+    try:
+        ORCH.start_sim_agents()
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 409
     time.sleep(0.8)
     return jsonify({"status": "started", "sim_agents_running": ORCH.sim_agents_running()}), 200
 
@@ -889,8 +1039,31 @@ def _launch_broadcast(
         return jsonify({"error": "Uploaded file is empty."}), 400
 
     p = runtime_cfg["protocol"]
+    n_ed = len(participants)
+    if n_ed < 1 or n_ed > MAX_PROTOCOL_EDS:
+        _cleanup_upload()
+        return jsonify({
+            "error": (
+                f"Participant count (N_ED={n_ed}) exceeds the 8-bit sender limit "
+                f"(maximum {MAX_PROTOCOL_EDS} EDs)."
+            )
+        }), 400
+    p["N_ED"] = n_ed
+
     b = int(p["fragment_bytes_b"])
     nu = max(1, int(p.get("batches_nu", 1)))
+    m_base = int(p.get("M", 10000))
+    nmax = int(p.get("N_D2D_max", 25)) if nu == 1 else int(p.get("N_hat_D2D_max", 5))
+    max_esi = m_base + (n_ed - 1) * nmax + max(nmax - 1, 0)
+    if max_esi > MAX_ESI_VALUE:
+        _cleanup_upload()
+        return jsonify({
+            "error": (
+                f"Maximum D2D ESI ({max_esi}) exceeds the 16-bit protocol limit ({MAX_ESI_VALUE}) "
+                f"for N_ED={n_ed}, M={m_base}, N_D2D_max={nmax}."
+            )
+        }), 400
+
     k_total = max(math.ceil(file_size / b), 1)
     max_batch_k = (k_total + nu - 1) // nu
     if max_batch_k > RFC5053_MAX_K:
@@ -1007,7 +1180,10 @@ def api_broadcast():
         mode = "d2d"
 
     all_nodes = ORCH.nodes_cfg.get("nodes", [])
-    relays = [n for n in all_nodes if n["role"] == "relay" and int(n["id"]) in selected_id_set]
+    relays = [
+        n for n in all_nodes
+        if n["role"] == "relay" and bool(n.get("enabled", True)) and int(n["id"]) in selected_id_set
+    ]
     rx_node, rx_err = _select_receiver(all_nodes, form.get("receiver_id"), require_explicit=False)
     if rx_err:
         return jsonify({"error": rx_err}), 400
@@ -1214,29 +1390,7 @@ def api_source_receivers():
     enabled_relays = [n for n in all_nodes if n["role"] == "relay" and bool(n.get("enabled", True))]
     enabled_receivers = [n for n in all_nodes if n["role"] == "receiver" and bool(n.get("enabled", True))]
 
-    receivers = []
-    for node in enabled_receivers:
-        entry = {
-            "id": int(node["id"]),
-            "label": node.get("label", f"Receiver {node['id']}"),
-            "online": False,
-            "lora_ready": False,
-            "busy": False,
-        }
-        try:
-            resp = requests.get(_node_url(node, "/ping"), params={"driver": driver}, timeout=1.5)
-            if resp.status_code == 200:
-                data = resp.json()
-                entry["online"] = bool(data.get("online", True))
-                entry["lora_ready"] = bool(data.get("lora_ready", False))
-                entry["busy"] = bool(data.get("busy", False))
-                if data.get("error"):
-                    entry["error"] = data["error"]
-            else:
-                entry["error"] = f"HTTP {resp.status_code}"
-        except requests.RequestException:
-            entry["error"] = "Unreachable"
-        receivers.append(entry)
+    receivers = _ping_nodes_parallel(enabled_receivers, driver, include_addr=False)
 
     admin_cfg = _load_admin_runtime_config()
     payload = {
