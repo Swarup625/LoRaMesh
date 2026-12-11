@@ -112,6 +112,8 @@ class NodeAgentState:
                 self.config_path,
                 "--index",
                 str(ed_index),
+                "--sim-id",
+                f"{self.role}_{self.node_id}",
                 "--out",
                 self.received_dir,
                 "--logs",

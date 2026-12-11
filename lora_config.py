@@ -114,6 +114,7 @@ BASE_CONFIG = {
         "loss": {
             "source>relay": 0.0,
             "source>receiver": 0.0,
+            "relay>relay": 0.0,
             "relay>receiver": 0.0,
             "receiver>relay": 0.0,
             "relay>source": 0.0,

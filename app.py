@@ -1096,13 +1096,23 @@ def _launch_broadcast(
     synced_nodes = []
     for ed_idx, node in enumerate(participants):
         is_rx = node["role"] == "receiver"
+        node_drop_dl = (
+            float(node["drop_dl"])
+            if node.get("drop_dl") is not None
+            else (drop_dl if is_rx else 0.0)
+        )
+        node_drop_d2d = (
+            float(node["drop_d2d"])
+            if node.get("drop_d2d") is not None
+            else (drop_d2d if is_rx else 0.0)
+        )
         payload = {
             "config": runtime_cfg,
             "ed_index": ed_idx,
             "start_listener": True,
             "original_filename": safe_name,
-            "drop_dl": drop_dl if is_rx else 0.0,
-            "drop_d2d": drop_d2d if is_rx else 0.0,
+            "drop_dl": node_drop_dl,
+            "drop_d2d": node_drop_d2d,
         }
         try:
             resp = requests.post(_node_url(node, "/config"), json=payload, timeout=2.5)
