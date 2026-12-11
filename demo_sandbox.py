@@ -8,6 +8,7 @@ subprocesses (source_pi.py / relay_pi.py / receiver_pi.py).
 import collections
 import copy
 from datetime import datetime, timezone
+import math
 import threading
 import time
 
@@ -83,9 +84,12 @@ class _DemoSessionState:
                 "host": "sim-relay-1.local",
                 "port": 5001,
                 "enabled": True,
+                "drop_dl": 0.0,
+                "drop_d2d": 0.0,
                 "online": True,
                 "lora_ready": True,
                 "busy": False,
+                "sim_pid_alive": True,
             },
             {
                 "id": 2,
@@ -94,9 +98,12 @@ class _DemoSessionState:
                 "host": "sim-relay-2.local",
                 "port": 5002,
                 "enabled": True,
+                "drop_dl": 0.0,
+                "drop_d2d": 0.0,
                 "online": True,
                 "lora_ready": True,
                 "busy": False,
+                "sim_pid_alive": True,
             },
             {
                 "id": 3,
@@ -105,9 +112,12 @@ class _DemoSessionState:
                 "host": "sim-rx-1.local",
                 "port": 5003,
                 "enabled": True,
+                "drop_dl": 0.0,
+                "drop_d2d": 0.0,
                 "online": True,
                 "lora_ready": True,
                 "busy": False,
+                "sim_pid_alive": True,
             },
         ]
         self.session_id = 42
@@ -284,6 +294,20 @@ class DemoSandboxManager:
                         role = item.get("role", "relay")
                         if role not in ("relay", "receiver"):
                             role = "relay"
+                        drop_dl_raw = item.get("drop_dl", 0.0)
+                        drop_d2d_raw = item.get("drop_d2d", 0.0)
+                        drop_dl = (
+                            round(float(drop_dl_raw), 4)
+                            if (not isinstance(drop_dl_raw, bool) and isinstance(drop_dl_raw, (int, float))
+                                and math.isfinite(float(drop_dl_raw)) and 0.0 <= float(drop_dl_raw) <= 1.0)
+                            else 0.0
+                        )
+                        drop_d2d = (
+                            round(float(drop_d2d_raw), 4)
+                            if (not isinstance(drop_d2d_raw, bool) and isinstance(drop_d2d_raw, (int, float))
+                                and math.isfinite(float(drop_d2d_raw)) and 0.0 <= float(drop_d2d_raw) <= 1.0)
+                            else 0.0
+                        )
                         new_nodes.append({
                             "id": int(item.get("id", idx + 1)),
                             "role": role,
@@ -291,9 +315,12 @@ class DemoSandboxManager:
                             "host": f"sim-{role}-{idx + 1}.local",
                             "port": int(item.get("port", 5001 + idx)),
                             "enabled": bool(item.get("enabled", True)),
-                            "online": True,
-                            "lora_ready": True,
+                            "drop_dl": drop_dl,
+                            "drop_d2d": drop_d2d,
+                            "online": st.sim_running,
+                            "lora_ready": st.sim_running,
                             "busy": False,
+                            "sim_pid_alive": st.sim_running,
                         })
                     st.nodes = new_nodes
             return {"status": "saved", "demo_mode": True, "config": {"driver": st.driver, "nodes": copy.deepcopy(st.nodes)}}
@@ -305,9 +332,11 @@ class DemoSandboxManager:
             for node in st.nodes:
                 node["online"] = st.sim_running
                 node["lora_ready"] = st.sim_running
+                node["sim_pid_alive"] = st.sim_running
             return {
                 "status": "started" if st.sim_running else "stopped",
                 "sim_agents_running": st.sim_running,
+                "agents_started": len([n for n in st.nodes if n.get("enabled", True)]) if st.sim_running else 0,
                 "demo_mode": True,
             }
 
@@ -481,6 +510,21 @@ class DemoSandboxManager:
                     "status": "complete" if st.status == "complete" else "idle",
                     "file_ready": n["role"] == "receiver" and st.status == "complete",
                     "logs": list(st.rx_logs) if n["role"] == "receiver" else [f"[DEMO {n['label']}] D2D relay ready (simulated)"],
+                    "telemetry": {
+                        "session_id": st.session_id if st.status == "complete" else None,
+                        "current_superslot": 12 if st.status == "complete" else None,
+                        "symbols_received": 50 if st.status == "complete" else 0,
+                        "symbols_total_k": 50 if st.status == "complete" else 0,
+                        "decoded_batches": 1 if st.status == "complete" else 0,
+                        "total_batches": 1 if st.status == "complete" else 0,
+                        "d2d_sent": 2 if (n["role"] == "relay" and st.status == "complete") else 0,
+                        "acks_sent": 1 if (n["role"] == "receiver" and st.status == "complete") else 0,
+                        "d2d_heard": 2 if (n["role"] == "receiver" and st.status == "complete") else 0,
+                        "sha_prefix_ok": True if (n["role"] == "receiver" and st.status == "complete") else None,
+                        "drop_dl": float(n.get("drop_dl", 0.0) or 0.0),
+                        "drop_d2d": float(n.get("drop_d2d", 0.0) or 0.0),
+                        "errors": [],
+                    },
                 }
                 for n in st.nodes
                 if n.get("enabled", True)

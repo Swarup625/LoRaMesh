@@ -256,7 +256,10 @@ class AdminDashboardIntegrationTestCase(unittest.TestCase):
         self.assertEqual(modal_html.count("<h2>"), 1)
         self.assertIn("<h2>Manage Raspberry Pi Nodes</h2>", modal_html)
         headers = re.findall(r"<th[^>]*>([^<]+)</th>", modal_html)
-        self.assertEqual(headers, ["ID", "Role", "Label", "Host / IP", "Port", "Enabled", "Action"])
+        self.assertEqual(
+            headers,
+            ["ID", "Role", "Label", "Host / IP", "Port", "DL Loss", "D2D Loss", "Enabled", "Action"],
+        )
 
         # 2. Add/Remove Relay & Receiver UI controls in Node Management & modal
         for needle in (
@@ -357,6 +360,72 @@ class AdminDashboardIntegrationTestCase(unittest.TestCase):
                     0,
                     f"node --check failed on script block {idx}: {proc.stderr}",
                 )
+
+    def test_n_node_simulation_ui_controls_pipeline_telemetry_and_demo_mode(self):
+        c = self._logged_in_admin()
+        rendered = c.get("/admin").get_data(as_text=True)
+
+        # 1. Local Simulation vs E22 Hardware mode indicator & error display
+        for needle in (
+            'id="simModeStrip"',
+            'id="simModeBadge"',
+            'id="simModeDetail"',
+            'id="simControlError"',
+            "LOCAL SIMULATION (SimRadio UDP)",
+            "E22 HARDWARE (Raspberry Pi UART)",
+            "function showSimControlError(msg)",
+            "Simulation control failed",
+        ):
+            self.assertIn(needle, rendered)
+
+        # 2. Per-node drop_dl / drop_d2d inputs & validation in node modal
+        for needle in (
+            'class="ed-drop-dl"',
+            'class="ed-drop-d2d"',
+            "DL loss must be between 0.0 and 1.0.",
+            "D2D loss must be between 0.0 and 1.0.",
+        ):
+            self.assertIn(needle, rendered)
+
+        # 3. Node card health, sim_pid_alive, loss, and available telemetry hooks
+        for needle in (
+            "node.sim_pid_alive",
+            "DL Loss ${dropDlPct}%",
+            "D2D Loss ${dropD2dPct}%",
+            "tel.d2d_sent",
+            "tel.d2d_heard",
+            "tel.acks_sent",
+            "tel.sha_prefix_ok",
+            "8B SHA-256 OK",
+            "8B SHA-256 FAILED",
+        ):
+            self.assertIn(needle, rendered)
+
+        # 4. Dynamic Source -> N Relays -> Receiver pipeline & accurate 8-byte SHA-256 prefix wording
+        for needle in (
+            'id="broadcastPipeline"',
+            "function renderBroadcastPipeline()",
+            "8-byte SHA-256 prefix verified",
+            "pipe-arrow",
+        ):
+            self.assertIn(needle, rendered)
+
+        # 5. Log tabs include node status indicator dots
+        self.assertIn("tab-dot", rendered)
+
+        # 6. Demo Admin compatibility preserved
+        c_demo = self.flask_app.test_client()
+        tok = _extract_token(c_demo, "/")
+        self.assertEqual(c_demo.post("/demo/login/admin", data={"csrf_token": tok}).status_code, 302)
+        demo_html = c_demo.get("/admin").get_data(as_text=True)
+        for needle in (
+            'id="demoSessionBanner"',
+            'id="exitDemoBtn"',
+            'id="simModeStrip"',
+            'id="simControlError"',
+            'id="broadcastPipeline"',
+        ):
+            self.assertIn(needle, demo_html)
 
 
 if __name__ == "__main__":

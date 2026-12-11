@@ -731,6 +731,8 @@ def _ping_node(node, driver, *, include_addr=True):
             "host": node["host"],
             "port": int(node["port"]),
             "enabled": bool(node.get("enabled", True)),
+            "drop_dl": float(node.get("drop_dl", 0.0) or 0.0),
+            "drop_d2d": float(node.get("drop_d2d", 0.0) or 0.0),
             "online": False,
             "lora_ready": False,
             "busy": False,
@@ -830,14 +832,24 @@ def _validate_nodes_list(incoming_nodes):
                 enabled_receivers += 1
 
         label = str(item.get("label") or f"{role.title()} {nid}").strip()
-        validated.append({
+        node_entry = {
             "id": nid,
             "role": role,
             "label": label,
             "host": host,
             "port": port,
             "enabled": enabled,
-        })
+        }
+        for loss_key in ("drop_dl", "drop_d2d"):
+            if loss_key in item and item[loss_key] is not None:
+                raw_loss = item[loss_key]
+                if isinstance(raw_loss, bool) or not isinstance(raw_loss, (int, float)):
+                    return None, f"Node {nid} '{loss_key}' must be a number between 0.0 and 1.0."
+                loss_val = float(raw_loss)
+                if not math.isfinite(loss_val) or not (0.0 <= loss_val <= 1.0):
+                    return None, f"Node {nid} '{loss_key}' must be between 0.0 and 1.0."
+                node_entry[loss_key] = round(loss_val, 4)
+        validated.append(node_entry)
 
     if enabled_receivers < 1:
         return None, "At least one enabled receiver node is required."
@@ -855,6 +867,13 @@ def api_nodes():
     tx_ready, tx_err = _probe_tx_ready(driver)
 
     results = _ping_nodes_parallel(cfg.get("nodes", []), driver, include_addr=True)
+    with ORCH.lock:
+        sim_alive_map = {
+            int(nid): (proc.poll() is None)
+            for nid, proc in ORCH.sim_agents.items()
+        }
+    for item in results:
+        item["sim_pid_alive"] = bool(sim_alive_map.get(int(item["id"]), False))
 
     payload = {
         "driver": driver,
@@ -906,21 +925,37 @@ def api_update_nodes():
 @app.post("/api/sim/start")
 @role_required("admin")
 def api_sim_start():
+    if ORCH.is_running():
+        return jsonify({
+            "error": "Cannot start or restart simulation nodes while a broadcast is in progress."
+        }), 409
     # Switch nodes.json driver to sim and start local agents for enabled nodes only
-    cfg = ORCH.nodes_cfg
+    cfg = copy.deepcopy(ORCH.nodes_cfg)
     cfg["driver"] = "sim"
     ORCH.update_nodes_cfg(cfg)
     try:
         ORCH.start_sim_agents()
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 409
+    except OSError as exc:
+        return jsonify({"error": f"Failed to start simulation agents: {exc}"}), 500
     time.sleep(0.8)
-    return jsonify({"status": "started", "sim_agents_running": ORCH.sim_agents_running()}), 200
+    with ORCH.lock:
+        started_count = len(ORCH.sim_agents)
+    return jsonify({
+        "status": "started",
+        "sim_agents_running": ORCH.sim_agents_running(),
+        "agents_started": started_count,
+    }), 200
 
 
 @app.post("/api/sim/stop")
 @role_required("admin")
 def api_sim_stop():
+    if ORCH.is_running():
+        return jsonify({
+            "error": "Cannot stop simulation nodes while a broadcast is in progress. Stop the broadcast first."
+        }), 409
     ORCH.stop_sim_agents()
     return jsonify({"status": "stopped", "sim_agents_running": False}), 200
 
@@ -1514,6 +1549,69 @@ def api_source_stop():
     return jsonify({"status": "stopped"}), 200
 
 
+def _parse_node_telemetry(logs, node_cfg=None):
+    """Parse genuinely emitted per-node telemetry from relay_pi.py / receiver_pi.py stdout logs."""
+    node_cfg = node_cfg or {}
+    session_id = None
+    current_superslot = None
+    symbols_received = 0
+    symbols_total_k = 0
+    d2d_heard = 0
+    d2d_sent = 0
+    acks_sent = 0
+    decoded_batches = set()
+    total_batches = 0
+    sha_prefix_ok = None
+    errors = []
+
+    for line in logs or []:
+        if not isinstance(line, str):
+            continue
+        if "[AGENT ERROR]" in line:
+            errors.append(line.strip())
+        if m_setup := _RE_RX_SETUP.search(line):
+            session_id = int(m_setup.group(1))
+        elif m_sup := _RE_RX_SUPERSLOT.search(line):
+            current_superslot = int(m_sup.group(1))
+            syms = [int(x.strip()) for x in m_sup.group(2).split(",") if x.strip()]
+            ks = [int(x.strip()) for x in m_sup.group(3).split(",") if x.strip()]
+            if syms:
+                symbols_received = sum(syms)
+            if ks:
+                symbols_total_k = sum(ks)
+                total_batches = len(ks)
+            d2d_heard = int(m_sup.group(4))
+        elif m_dec := _RE_RX_DECODED.search(line):
+            bt = int(m_dec.group(1))
+            decoded_batches.add(bt)
+            total_batches = max(total_batches, bt + 1)
+            current_superslot = int(m_dec.group(3))
+            symbols_received = max(symbols_received, int(m_dec.group(4)))
+        elif m_wr := _RE_RX_WRITTEN.search(line):
+            sha_prefix_ok = m_wr.group(2) == "OK"
+        elif m_tx := _RE_RX_TX_SENT.search(line):
+            if m_tx.group(1) == "ACK":
+                acks_sent += 1
+            else:
+                d2d_sent += 1
+
+    return {
+        "session_id": session_id,
+        "current_superslot": current_superslot,
+        "symbols_received": symbols_received,
+        "symbols_total_k": symbols_total_k,
+        "decoded_batches": len(decoded_batches),
+        "total_batches": total_batches,
+        "d2d_sent": d2d_sent,
+        "acks_sent": acks_sent,
+        "d2d_heard": d2d_heard,
+        "sha_prefix_ok": sha_prefix_ok,
+        "drop_dl": float(node_cfg.get("drop_dl", 0.0) or 0.0),
+        "drop_d2d": float(node_cfg.get("drop_d2d", 0.0) or 0.0),
+        "errors": errors,
+    }
+
+
 @app.get("/api/logs")
 @role_required("admin")
 def api_logs():
@@ -1542,10 +1640,11 @@ def api_logs():
         return node, None
 
     if participants:
-        with ThreadPoolExecutor(max_workers=min(4, len(participants))) as pool:
+        with ThreadPoolExecutor(max_workers=min(16, len(participants))) as pool:
             for node, data in pool.map(_fetch_node_log, participants):
                 if not data:
                     continue
+                raw_node_logs = data.get("logs", [])
                 node_logs[str(node["id"])] = {
                     "label": node.get("label", node["role"]),
                     "role": node["role"],
@@ -1553,7 +1652,8 @@ def api_logs():
                     "ed_index": data.get("ed_index"),
                     "sha_ok": data.get("sha_ok"),
                     "file_ready": data.get("file_ready", False),
-                    "logs": data.get("logs", []),
+                    "logs": raw_node_logs,
+                    "telemetry": _parse_node_telemetry(raw_node_logs, node),
                 }
                 if rx_node and node["id"] == rx_node["id"] and data.get("file_ready"):
                     rx_file_ready = True

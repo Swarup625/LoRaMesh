@@ -433,6 +433,139 @@
       display: block;
     }
 
+    .mode-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .mode-strip.sim-mode {
+      border-color: rgba(56, 189, 248, 0.35);
+      background: rgba(56, 189, 248, 0.06);
+    }
+
+    .mode-strip.hw-mode {
+      border-color: rgba(245, 158, 11, 0.35);
+      background: rgba(245, 158, 11, 0.06);
+    }
+
+    .node-telemetry-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 0.72rem;
+      font-family: var(--mono);
+      color: var(--muted);
+      padding-top: 6px;
+      border-top: 1px dashed rgba(37, 54, 89, 0.65);
+    }
+
+    .tel-chip {
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .tel-chip.ok {
+      border-color: rgba(34, 197, 94, 0.45);
+      color: #86efac;
+    }
+
+    .tel-chip.err {
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    .sim-pipeline {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 10px;
+      border-radius: 10px;
+      background: rgba(11, 17, 30, 0.75);
+      border: 1px solid var(--border);
+    }
+
+    .pipe-node {
+      flex: 1 1 130px;
+      min-width: 120px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 0.74rem;
+    }
+
+    .pipe-node.ok {
+      border-color: rgba(34, 197, 94, 0.45);
+    }
+
+    .pipe-node.warn {
+      border-color: rgba(245, 158, 11, 0.45);
+    }
+
+    .pipe-node.err {
+      border-color: rgba(239, 68, 68, 0.45);
+    }
+
+    .pipe-title {
+      font-weight: 700;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .pipe-meta {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
+
+    .pipe-arrow {
+      color: var(--accent);
+      font-weight: 700;
+      font-size: 0.95rem;
+      user-select: none;
+    }
+
+    .tab-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      margin-right: 6px;
+      background: var(--muted);
+      vertical-align: middle;
+    }
+
+    .tab-dot.ok {
+      background: var(--green);
+    }
+
+    .tab-dot.warn {
+      background: var(--amber);
+    }
+
+    .tab-dot.err {
+      background: var(--red);
+    }
+
     .modal-backdrop {
       display: none;
       position: fixed;
@@ -1248,6 +1381,11 @@
             <button type="button" class="btn" onclick="openNodeEditor()">Edit Node IPs</button>
           </div>
         </div>
+        <div id="simModeStrip" class="mode-strip sim-mode">
+          <span id="simModeBadge" class="pill ok"><span class="dot"></span>LOCAL SIMULATION (SimRadio)</span>
+          <span id="simModeDetail">Local N-node simulation mode &bull; Per-node packet loss active</span>
+        </div>
+        <div id="simControlError" class="alert-box"></div>
         <div id="nodesGrid" class="nodes-grid"></div>
       </section>
     </div>
@@ -1396,10 +1534,14 @@
             <div id="progressFill" class="progress-fill"></div>
           </div>
 
+          <div id="broadcastPipeline" class="sim-pipeline">
+            <span style="font-size:0.78rem; color:var(--muted);">Loading Source &rarr; Relay(s) &rarr; Receiver topology...</span>
+          </div>
+
           <div id="downloadBanner" class="download-banner">
             <div>
               <div style="font-weight:700; color:#86efac;">Reassembly Complete &amp; Verified</div>
-              <div style="font-size:0.78rem; color:var(--muted);">Payload decoded and SHA-256 verified on Receiver Pi
+              <div style="font-size:0.78rem; color:var(--muted);">Payload decoded and 8-byte SHA-256 prefix verified on Receiver Pi
               </div>
             </div>
             <a id="downloadLink" class="btn-success" href="{{ '/api/demo/download' if is_demo else '/api/download' }}">Download Received File</a>
@@ -1440,14 +1582,14 @@
 
   <!-- Node IP Editor Modal -->
   <div id="nodeModal" class="modal-backdrop">
-    <div class="modal" style="max-width:780px;">
+    <div class="modal" style="max-width:920px; overflow-x:auto;">
       <div class="card-header">
         <h2>Manage Raspberry Pi Nodes</h2>
         <button type="button" class="btn" onclick="closeNodeEditor()">Close</button>
       </div>
       <p style="margin:0; font-size:0.82rem; color:var(--muted);">
         Add, remove, or edit Relay and Receiver nodes running <code>node_agent.py</code>.
-        Existing node IDs are preserved; at least one enabled receiver is required. Changes persist to <code>nodes.json</code>.
+        Existing node IDs are preserved; per-node DL/D2D packet loss (0.0&ndash;1.0) applies to simulation testing. Changes persist to <code>nodes.json</code>.
       </p>
       <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
         <button id="modalAddRelayBtn" type="button" class="btn btn-xs" onclick="addNodeEditorRow('relay')">+ Add Relay</button>
@@ -1457,13 +1599,15 @@
       <table class="ip-table">
         <thead>
           <tr>
-            <th style="width:58px;">ID</th>
-            <th style="width:92px;">Role</th>
+            <th style="width:52px;">ID</th>
+            <th style="width:84px;">Role</th>
             <th>Label</th>
             <th>Host / IP</th>
-            <th style="width:88px;">Port</th>
-            <th style="width:68px;">Enabled</th>
-            <th style="width:76px;">Action</th>
+            <th style="width:80px;">Port</th>
+            <th style="width:76px;">DL Loss</th>
+            <th style="width:76px;">D2D Loss</th>
+            <th style="width:62px;">Enabled</th>
+            <th style="width:72px;">Action</th>
           </tr>
         </thead>
         <tbody id="nodeEditorBody"></tbody>
@@ -1692,6 +1836,18 @@
       }
     }
 
+    function showSimControlError(msg) {
+      const box = document.getElementById('simControlError');
+      if (!box) return;
+      if (!msg) {
+        box.classList.remove('visible');
+        box.textContent = '';
+        return;
+      }
+      box.textContent = msg;
+      box.classList.add('visible');
+    }
+
     function renderDriverUI() {
       document.getElementById('modeE22Btn').classList.toggle('active', currentDriver === 'e22');
       document.getElementById('modeSimBtn').classList.toggle('active', currentDriver === 'sim');
@@ -1700,26 +1856,56 @@
       simBtn.textContent = fleetState.sim_agents_running
         ? 'Stop Local Sim Nodes'
         : 'Start Local Sim Nodes';
+
+      const strip = document.getElementById('simModeStrip');
+      const badge = document.getElementById('simModeBadge');
+      const detail = document.getElementById('simModeDetail');
+      if (strip && badge && detail) {
+        const isSim = currentDriver === 'sim';
+        const nodes = fleetState.nodes || [];
+        const enabledCount = nodes.filter(n => n.enabled).length;
+        const aliveCount = nodes.filter(n => n.enabled && n.sim_pid_alive).length;
+        strip.className = 'mode-strip ' + (isSim ? 'sim-mode' : 'hw-mode');
+        badge.className = 'pill ' + (isSim ? 'ok' : 'warn');
+        badge.innerHTML = isSim
+          ? '<span class="dot"></span>LOCAL SIMULATION (SimRadio UDP)'
+          : '<span class="dot"></span>E22 HARDWARE (Raspberry Pi UART)';
+        detail.textContent = isSim
+          ? `${aliveCount} / ${enabledCount} local sim agents alive • Per-node DL/D2D loss active`
+          : `Physical E22-900T22D hardware mode • ${enabledCount} enabled Pi nodes`;
+      }
     }
 
     async function setDriver(driver) {
+      showSimControlError('');
       currentDriver = driver;
-      await fetch('/api/nodes', {
+      const res = await fetch('/api/nodes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ driver })
       });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        showSimControlError(errData.error || `Failed to switch driver (HTTP ${res.status}).`);
+      }
       await fetchNodes();
       refreshPreview();
     }
 
     async function toggleSimCluster() {
+      showSimControlError('');
       const endpoint = fleetState.sim_agents_running ? '/api/sim/stop' : '/api/sim/start';
       const btn = document.getElementById('simClusterBtn');
       btn.disabled = true;
       try {
-        await fetch(endpoint, { method: 'POST' });
+        const res = await fetch(endpoint, { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showSimControlError(data.error || `Simulation control failed (HTTP ${res.status}).`);
+        }
         await fetchNodes();
+      } catch (err) {
+        showSimControlError('Simulation request failed: ' + err.message);
       } finally {
         btn.disabled = false;
       }
@@ -1784,6 +1970,37 @@
              </label>`
           : `<span style="color:var(--green);">Target Recipient</span>`;
 
+        const dropDlPct = Math.round((Number(node.drop_dl) || 0) * 100);
+        const dropD2dPct = Math.round((Number(node.drop_d2d) || 0) * 100);
+        const nodeLogEntry = (lastLogsPayload.node_logs || {})[String(node.id)];
+        const tel = nodeLogEntry && nodeLogEntry.telemetry ? nodeLogEntry.telemetry : null;
+        const chips = [];
+        if (currentDriver === 'sim') {
+          chips.push(`<span class="tel-chip ${node.sim_pid_alive ? 'ok' : ''}">${node.sim_pid_alive ? 'PID Alive' : 'PID Stopped'}</span>`);
+          chips.push(`<span class="tel-chip">DL Loss ${dropDlPct}%</span>`);
+          chips.push(`<span class="tel-chip">D2D Loss ${dropD2dPct}%</span>`);
+        } else if (dropDlPct > 0 || dropD2dPct > 0) {
+          chips.push(`<span class="tel-chip">DL Loss ${dropDlPct}%</span>`);
+          chips.push(`<span class="tel-chip">D2D Loss ${dropD2dPct}%</span>`);
+        }
+        if (tel) {
+          if (tel.d2d_sent > 0) chips.push(`<span class="tel-chip">D2D TX ${Number(tel.d2d_sent)}</span>`);
+          if (tel.d2d_heard > 0) chips.push(`<span class="tel-chip">D2D RX ${Number(tel.d2d_heard)}</span>`);
+          if (tel.acks_sent > 0) chips.push(`<span class="tel-chip">ACKs ${Number(tel.acks_sent)}</span>`);
+          if (tel.decoded_batches > 0) {
+            chips.push(`<span class="tel-chip ok">Decoded ${Number(tel.decoded_batches)}/${Number(tel.total_batches || tel.decoded_batches)}</span>`);
+          }
+          if (tel.sha_prefix_ok === true) {
+            chips.push(`<span class="tel-chip ok">8B SHA-256 OK</span>`);
+          } else if (tel.sha_prefix_ok === false) {
+            chips.push(`<span class="tel-chip err">8B SHA-256 FAILED</span>`);
+          }
+          if (tel.errors && tel.errors.length > 0) {
+            chips.push(`<span class="tel-chip err">${tel.errors.length} Error${tel.errors.length === 1 ? '' : 's'}</span>`);
+          }
+        }
+        const telemetryHtml = chips.length ? `<div class="node-telemetry-row">${chips.join('')}</div>` : '';
+
         html += `
           <div class="node-card" style="${!node.enabled ? 'opacity:0.55;' : ''}">
             <div class="node-top">
@@ -1791,6 +2008,7 @@
               ${badge}
             </div>
             <div class="node-meta">${escapeHtml(node.host)}:${Number(node.port)} &bull; ${escapeHtml(node.role.toUpperCase())}</div>
+            ${telemetryHtml}
             <div class="node-actions">
               ${control}
               <span style="color:var(--muted);">ID ${Number(node.id)}</span>
@@ -1800,7 +2018,77 @@
       }
       grid.innerHTML = html;
       updateTopologyPill();
+      renderBroadcastPipeline();
       updateOverview();
+    }
+
+    function renderBroadcastPipeline() {
+      const container = document.getElementById('broadcastPipeline');
+      if (!container) return;
+      const nodes = fleetState.nodes || [];
+      const activeRelays = nodes.filter(n => n.role === 'relay' && n.enabled && selectedHelpers.has(Number(n.id)));
+      const enabledReceivers = nodes.filter(n => n.role === 'receiver' && n.enabled);
+      const nodeLogs = lastLogsPayload.node_logs || {};
+
+      const srcStatus = lastLogsPayload.status || 'idle';
+      const srcCls = srcStatus === 'complete' ? 'ok' : (srcStatus === 'error' ? 'err' : (srcStatus === 'running' ? 'warn' : ''));
+      const segments = [];
+      segments.push(`
+        <div class="pipe-node ${srcCls}">
+          <div class="pipe-title"><span>Source (TX)</span><span>${escapeHtml(String(lastLogsPayload.progress || 0))}%</span></div>
+          <div class="pipe-meta">${escapeHtml((lastLogsPayload.phase || srcStatus).toUpperCase())} &bull; ${escapeHtml(currentDriver.toUpperCase())}</div>
+        </div>
+      `);
+
+      for (const rel of activeRelays) {
+        const nl = nodeLogs[String(rel.id)];
+        const tel = nl && nl.telemetry ? nl.telemetry : null;
+        const st = (nl && nl.status) || (rel.online && rel.lora_ready ? 'ready' : 'offline');
+        const cls = st === 'complete' ? 'ok' : (st === 'error' || st === 'offline' ? 'err' : (st === 'running' ? 'warn' : ''));
+        const lossTxt = currentDriver === 'sim'
+          ? `Loss ${Math.round((Number(rel.drop_dl) || 0) * 100)}%/${Math.round((Number(rel.drop_d2d) || 0) * 100)}%`
+          : `ID ${Number(rel.id)}`;
+        const statTxt = tel
+          ? `D2D TX ${Number(tel.d2d_sent)} &bull; RX ${Number(tel.d2d_heard)}`
+          : escapeHtml(st.toUpperCase());
+        segments.push(`
+          <div class="pipe-node ${cls}">
+            <div class="pipe-title"><span>${escapeHtml(rel.label)}</span><span>#${Number(rel.id)}</span></div>
+            <div class="pipe-meta">${statTxt} &bull; ${lossTxt}</div>
+          </div>
+        `);
+      }
+
+      if (enabledReceivers.length) {
+        for (const rx of enabledReceivers) {
+          const nl = nodeLogs[String(rx.id)];
+          const tel = nl && nl.telemetry ? nl.telemetry : null;
+          const st = (nl && nl.status) || (rx.online && rx.lora_ready ? 'ready' : 'offline');
+          const shaOk = tel ? tel.sha_prefix_ok : (nl ? nl.sha_ok : null);
+          const cls = shaOk === false || st === 'error' || st === 'offline'
+            ? 'err'
+            : (shaOk === true || st === 'complete' ? 'ok' : (st === 'running' ? 'warn' : ''));
+          const shaTxt = shaOk === true
+            ? '8B SHA-256 OK'
+            : (shaOk === false ? '8B SHA-256 FAILED' : (tel && tel.decoded_batches > 0 ? `Decoded ${Number(tel.decoded_batches)}` : escapeHtml(st.toUpperCase())));
+          const ackTxt = tel && tel.acks_sent > 0 ? ` &bull; ACKs ${Number(tel.acks_sent)}` : '';
+          segments.push(`
+            <div class="pipe-node ${cls}">
+              <div class="pipe-title"><span>${escapeHtml(rx.label)}</span><span>#${Number(rx.id)}</span></div>
+              <div class="pipe-meta">${shaTxt}${ackTxt}</div>
+            </div>
+          `);
+        }
+      } else {
+        segments.push(`
+          <div class="pipe-node err">
+            <div class="pipe-title"><span>Receiver</span><span>--</span></div>
+            <div class="pipe-meta">No enabled receiver</div>
+          </div>
+        `);
+      }
+
+      container.innerHTML = segments.join('<span class="pipe-arrow" aria-hidden="true">&rarr;</span>');
     }
 
     function toggleHelper(id, isChecked) {
@@ -1808,6 +2096,7 @@
       if (isChecked) selectedHelpers.add(nid);
       else selectedHelpers.delete(nid);
       updateTopologyPill();
+      renderBroadcastPipeline();
     }
 
     function updateTopologyPill() {
@@ -1942,8 +2231,17 @@
       if (!keys.includes(activeLogTab)) activeLogTab = 'tx';
 
       tabsEl.innerHTML = keys.map(k => {
-        const label = k === 'tx' ? 'TX Source' : (nodeLogs[k].label || `Node ${k}`);
-        return `<button type="button" class="tab-btn ${activeLogTab === k ? 'active' : ''}" onclick="selectLogTab('${escapeHtml(k)}')">${escapeHtml(label)}</button>`;
+        if (k === 'tx') {
+          const txSt = lastLogsPayload.status || 'idle';
+          const txDot = txSt === 'complete' ? 'ok' : (txSt === 'error' ? 'err' : (txSt === 'running' ? 'warn' : ''));
+          return `<button type="button" class="tab-btn ${activeLogTab === k ? 'active' : ''}" onclick="selectLogTab('tx')"><span class="tab-dot ${txDot}"></span>TX Source</button>`;
+        }
+        const entry = nodeLogs[k] || {};
+        const label = entry.label || `Node ${k}`;
+        const st = entry.status || 'idle';
+        const hasErr = entry.telemetry && entry.telemetry.errors && entry.telemetry.errors.length > 0;
+        const dotCls = (st === 'error' || hasErr) ? 'err' : (st === 'complete' ? 'ok' : (st === 'running' ? 'warn' : ''));
+        return `<button type="button" class="tab-btn ${activeLogTab === k ? 'active' : ''}" onclick="selectLogTab('${escapeHtml(k)}')"><span class="tab-dot ${dotCls}"></span>${escapeHtml(label)}</button>`;
       }).join('');
 
       const out = document.getElementById('logOutput');
@@ -1991,6 +2289,7 @@
         }
 
         renderLogsView();
+        renderNodes();
         updateOverview();
 
         if (data.status === 'complete' || data.rx_file_ready) {
@@ -2037,12 +2336,16 @@
       if (rows.length !== editorNodes.length) return;
       editorNodes = editorNodes.map((n, idx) => {
         const row = rows[idx];
+        const dlRaw = row.querySelector('.ed-drop-dl');
+        const d2dRaw = row.querySelector('.ed-drop-d2d');
         return {
           id: Number(n.id),
           role: n.role,
           label: row.querySelector('.ed-label').value.trim(),
           host: row.querySelector('.ed-host').value.trim(),
           port: parseInt(row.querySelector('.ed-port').value, 10),
+          drop_dl: dlRaw ? parseFloat(dlRaw.value) : 0,
+          drop_d2d: d2dRaw ? parseFloat(d2dRaw.value) : 0,
           enabled: row.querySelector('.ed-enabled').checked,
         };
       });
@@ -2053,6 +2356,8 @@
       const enabledReceivers = editorNodes.filter(n => n.role === 'receiver' && n.enabled).length;
       tbody.innerHTML = editorNodes.map((n, idx) => {
         const isLastEnabledRx = n.role === 'receiver' && n.enabled && enabledReceivers <= 1;
+        const dlVal = Number.isFinite(Number(n.drop_dl)) ? Number(n.drop_dl) : 0;
+        const d2dVal = Number.isFinite(Number(n.drop_d2d)) ? Number(n.drop_d2d) : 0;
         return `
         <tr data-idx="${idx}" data-node-id="${Number(n.id)}">
           <td style="font-family:var(--mono); color:var(--muted);">#${Number(n.id)}</td>
@@ -2060,6 +2365,8 @@
           <td><input type="text" class="ed-label" value="${escapeHtml(n.label)}" /></td>
           <td><input type="text" class="ed-host" value="${escapeHtml(n.host)}" /></td>
           <td><input type="number" class="ed-port" min="1024" max="65535" value="${Number(n.port)}" /></td>
+          <td><input type="number" class="ed-drop-dl" min="0" max="1" step="0.05" value="${dlVal}" title="Downlink packet loss (0.0-1.0)" /></td>
+          <td><input type="number" class="ed-drop-d2d" min="0" max="1" step="0.05" value="${d2dVal}" title="D2D packet loss (0.0-1.0)" /></td>
           <td>
             <input type="checkbox" class="ed-enabled" ${n.enabled ? 'checked' : ''}
               onchange="onNodeEditorEnabledChange(${idx}, this)" />
@@ -2081,6 +2388,8 @@
         label: n.label || `${n.role} ${n.id}`,
         host: n.host || '127.0.0.1',
         port: Number(n.port || 5001),
+        drop_dl: Number(n.drop_dl || 0),
+        drop_d2d: Number(n.drop_d2d || 0),
         enabled: Boolean(n.enabled),
       }));
       renderNodeEditorRows();
@@ -2106,6 +2415,8 @@
         label: `${role === 'relay' ? 'Relay' : 'Receiver'} Node-${roleCount}`,
         host: '127.0.0.1',
         port: nextPort,
+        drop_dl: 0,
+        drop_d2d: 0,
         enabled: true,
       });
       renderNodeEditorRows();
@@ -2182,6 +2493,14 @@
           return;
         }
         seenEndpoints.add(ep);
+        if (!Number.isFinite(n.drop_dl) || n.drop_dl < 0 || n.drop_dl > 1) {
+          showNodeEditorError(`Node #${n.id} DL loss must be between 0.0 and 1.0.`);
+          return;
+        }
+        if (!Number.isFinite(n.drop_d2d) || n.drop_d2d < 0 || n.drop_d2d > 1) {
+          showNodeEditorError(`Node #${n.id} D2D loss must be between 0.0 and 1.0.`);
+          return;
+        }
         if (!n.label) n.label = `${n.role === 'relay' ? 'Relay' : 'Receiver'} ${n.id}`;
         if (n.enabled) {
           enabledTotal += 1;
