@@ -1477,6 +1477,16 @@
           <span>D2D Slots S: <b id="pvS">--</b></span>
           <span>Est. K: <b id="pvK">--</b></span>
         </div>
+        <div id="configSaveError" class="alert-box" style="margin-top:12px;"></div>
+        <div id="configSaveSuccess" class="alert-box success" style="margin-top:12px;"></div>
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-top:12px;">
+          <span style="font-size:0.78rem; color:var(--muted);">
+            Persists saved LoRa &amp; D2D profile for subsequent Admin and Source broadcasts.
+          </span>
+          <button id="saveAdminConfigBtn" type="button" class="btn btn-primary" onclick="saveAdminConfig()">
+            Save Configuration
+          </button>
+        </div>
       </section>
     </div>
 
@@ -1552,6 +1562,56 @@
           </div>
         </section>
       </div>
+
+      <section class="card" id="adminHistorySection" style="margin-top:18px;">
+        <div class="card-header">
+          <div>
+            <h2>Broadcast History</h2>
+            <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">
+              Persistent PostgreSQL session log across all users, relays, and receivers (8-byte SHA-256 prefix check)
+            </div>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+            <select id="adminHistoryStatus" onchange="fetchAdminHistory(1)">
+              <option value="">All Statuses</option>
+              <option value="complete">Complete</option>
+              <option value="running">Running</option>
+              <option value="error">Error</option>
+              <option value="stopped">Stopped</option>
+            </select>
+            <input id="adminHistoryFrom" type="date" onchange="fetchAdminHistory(1)" title="From date" />
+            <input id="adminHistoryTo" type="date" onchange="fetchAdminHistory(1)" title="To date" />
+            <button type="button" class="btn btn-xs" onclick="fetchAdminHistory(adminHistoryPage)">Refresh</button>
+          </div>
+        </div>
+        <div id="adminHistoryError" class="alert-box"></div>
+        <div class="table-wrap">
+          <table class="user-table">
+            <thead>
+              <tr>
+                <th>Started</th>
+                <th>File &amp; Size</th>
+                <th>Initiated By</th>
+                <th>Target RX</th>
+                <th>Status / ACKs</th>
+                <th>Duration</th>
+                <th>8-Byte SHA-256 Prefix</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody id="adminHistoryBody">
+              <tr><td colspan="8" style="color:var(--muted); text-align:center; padding:16px;">Loading broadcast history...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:0.8rem; color:var(--muted);">
+          <span id="adminHistoryMeta">Page 1 of 1 (0 sessions)</span>
+          <div style="display:flex; gap:8px;">
+            <button id="adminHistoryPrev" type="button" class="btn btn-xs" onclick="fetchAdminHistory(adminHistoryPage - 1)" disabled>Prev</button>
+            <button id="adminHistoryNext" type="button" class="btn btn-xs" onclick="fetchAdminHistory(adminHistoryPage + 1)" disabled>Next</button>
+          </div>
+        </div>
+      </section>
     </div>
 
     <!-- 6. Logs Section -->
@@ -1577,6 +1637,17 @@
       </section>
     </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Broadcast History Detail Modal -->
+  <div id="adminHistoryModal" class="modal-backdrop">
+    <div class="modal" style="max-width:820px; max-height:85vh; overflow-y:auto;">
+      <div class="card-header">
+        <h2 id="adminHistoryModalTitle">Session Details</h2>
+        <button type="button" class="btn" onclick="closeAdminHistoryModal()">Close</button>
+      </div>
+      <div id="adminHistoryModalBody" style="display:flex; flex-direction:column; gap:12px; font-size:0.82rem;"></div>
     </div>
   </div>
 
@@ -2112,8 +2183,21 @@
       }
     }
 
-    async function refreshPreview() {
-      const payload = {
+    function showConfigFeedback(errMsg, okMsg) {
+      const errEl = document.getElementById('configSaveError');
+      const okEl = document.getElementById('configSaveSuccess');
+      if (errEl) {
+        errEl.textContent = errMsg || '';
+        errEl.classList.toggle('visible', Boolean(errMsg));
+      }
+      if (okEl) {
+        okEl.textContent = okMsg || '';
+        okEl.classList.toggle('visible', Boolean(okMsg));
+      }
+    }
+
+    function readAdminConfigForm() {
+      return {
         duty_cycle: parseFloat(document.getElementById('dutyCycle').value || 10),
         freq_band: document.getElementById('freqBand').value,
         tx_power: parseInt(document.getElementById('txPower').value, 10),
@@ -2124,6 +2208,90 @@
         driver: currentDriver,
         file_bytes: uploadedFile ? uploadedFile.size : 5120,
       };
+    }
+
+    function applyPreviewResult(pv, modeVal) {
+      if (!pv) return;
+      lastPreview = pv;
+      document.getElementById('pvDl').textContent = `${pv.dl_rate} (${pv.dl_airtime_ms}ms)`;
+      document.getElementById('pvD2d').textContent = `${pv.d2d_rate} (${pv.d2d_airtime_ms}ms)`;
+      document.getElementById('pvWp').textContent = `${pv.slot_period_s}s`;
+      const sEl = document.getElementById('pvS');
+      sEl.textContent = pv.d2d_slots_S;
+      sEl.style.color = (modeVal === 'd2d' && pv.d2d_slots_S < 1) ? '#ef4444' : '#38bdf8';
+      document.getElementById('pvK').textContent = pv.estimated_k;
+      updateOverview();
+    }
+
+    function _setSelectIfOption(id, val) {
+      const el = document.getElementById(id);
+      if (!el || val === undefined || val === null) return;
+      const strVal = String(val);
+      if (Array.from(el.options).some(opt => opt.value === strVal)) {
+        el.value = strVal;
+      }
+    }
+
+    function applyAdminConfigToForm(cfg, preview) {
+      if (cfg && typeof cfg === 'object') {
+        _setSelectIfOption('freqBand', cfg.freq_band);
+        _setSelectIfOption('txPower', cfg.tx_power);
+        _setSelectIfOption('airRate', cfg.air_rate);
+        if (cfg.duty_cycle !== undefined && cfg.duty_cycle !== null) {
+          document.getElementById('dutyCycle').value = String(cfg.duty_cycle);
+        }
+        _setSelectIfOption('chunkSize', cfg.chunk_size);
+        _setSelectIfOption('protocolMode', cfg.mode);
+        _setSelectIfOption('sfD2d', cfg.sf_d2d);
+      }
+      if (preview) {
+        applyPreviewResult(preview, document.getElementById('protocolMode').value);
+      } else {
+        updateOverview();
+      }
+    }
+
+    async function fetchAdminConfig() {
+      try {
+        const res = await fetch('/api/config');
+        if (!res.ok) {
+          await refreshPreview();
+          return;
+        }
+        const data = await res.json();
+        applyAdminConfigToForm(data.config, data.preview);
+      } catch (e) {
+        await refreshPreview();
+      }
+    }
+
+    async function saveAdminConfig() {
+      showConfigFeedback('', '');
+      const btn = document.getElementById('saveAdminConfigBtn');
+      if (btn) btn.disabled = true;
+      try {
+        const payload = readAdminConfigForm();
+        const res = await fetch('/api/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showConfigFeedback(data.error || `Failed to save configuration (HTTP ${res.status}).`, '');
+          return;
+        }
+        applyAdminConfigToForm(data.config, data.preview);
+        showConfigFeedback('', 'LoRa configuration saved.');
+      } catch (err) {
+        showConfigFeedback('Failed to save configuration: ' + err.message, '');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function refreshPreview() {
+      const payload = readAdminConfigForm();
       try {
         const res = await fetch('/api/preview', {
           method: 'POST',
@@ -2132,15 +2300,7 @@
         });
         if (!res.ok) return;
         const pv = await res.json();
-        lastPreview = pv;
-        document.getElementById('pvDl').textContent = `${pv.dl_rate} (${pv.dl_airtime_ms}ms)`;
-        document.getElementById('pvD2d').textContent = `${pv.d2d_rate} (${pv.d2d_airtime_ms}ms)`;
-        document.getElementById('pvWp').textContent = `${pv.slot_period_s}s`;
-        const sEl = document.getElementById('pvS');
-        sEl.textContent = pv.d2d_slots_S;
-        sEl.style.color = (payload.mode === 'd2d' && pv.d2d_slots_S < 1) ? '#ef4444' : '#38bdf8';
-        document.getElementById('pvK').textContent = pv.estimated_k;
-        updateOverview();
+        applyPreviewResult(pv, payload.mode);
       } catch (e) { }
     }
 
@@ -2843,11 +3003,127 @@
       }
     }
 
+    let adminHistoryPage = 1;
+    let adminHistoryPages = 1;
+
+    async function fetchAdminHistory(page = 1) {
+      const targetPage = Math.max(1, Number(page) || 1);
+      const errEl = document.getElementById('adminHistoryError');
+      if (errEl) { errEl.textContent = ''; errEl.classList.remove('visible'); }
+
+      const params = new URLSearchParams({ page: String(targetPage), per_page: '10' });
+      const st = document.getElementById('adminHistoryStatus')?.value || '';
+      const df = document.getElementById('adminHistoryFrom')?.value || '';
+      const dt = document.getElementById('adminHistoryTo')?.value || '';
+      if (st) params.set('status', st);
+      if (df) params.set('date_from', df);
+      if (dt) params.set('date_to', dt);
+
+      try {
+        const res = await fetch(`/api/admin/history?${params.toString()}`);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (errEl) {
+            errEl.textContent = data.error || `Failed to load broadcast history (HTTP ${res.status}).`;
+            errEl.classList.add('visible');
+          }
+          return;
+        }
+        adminHistoryPage = data.page || 1;
+        adminHistoryPages = Math.max(1, data.pages || 1);
+        const tbody = document.getElementById('adminHistoryBody');
+        const items = data.items || [];
+        if (!items.length) {
+          tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted); text-align:center; padding:16px;">No broadcast sessions recorded yet.</td></tr>';
+        } else {
+          tbody.innerHTML = items.map(item => {
+            const stCls = item.status === 'complete' ? 'ok' : (item.status === 'error' ? 'err' : 'warn');
+            const shaBadge = item.sha_prefix_ok === true
+              ? '<span class="pill ok"><span class="dot"></span>OK</span>'
+              : (item.sha_prefix_ok === false ? '<span class="pill err"><span class="dot"></span>FAILED</span>' : '<span class="pill">Pending</span>');
+            const durTxt = item.duration_s !== null && item.duration_s !== undefined ? `${item.duration_s}s` : '--';
+            return `
+              <tr>
+                <td style="font-size:0.78rem; color:var(--muted);">${escapeHtml(formatDate(item.started_at))}</td>
+                <td><strong>${escapeHtml(item.original_filename)}</strong><div style="font-size:0.74rem; color:var(--muted);">${Number(item.file_bytes).toLocaleString()} B &bull; #${Number(item.protocol_session_id)}</div></td>
+                <td>${escapeHtml(item.initiated_by_username || '--')}</td>
+                <td>${escapeHtml(item.target_receiver_label || '--')}</td>
+                <td><span class="pill ${stCls}"><span class="dot"></span>${escapeHtml(item.status.toUpperCase())}</span> <span style="font-size:0.74rem; color:var(--muted);">${Number(item.acks)}/${Number(item.total_acks)}</span></td>
+                <td>${escapeHtml(durTxt)}</td>
+                <td>${shaBadge}</td>
+                <td><button type="button" class="btn btn-xs" onclick="openAdminHistoryDetail('${escapeHtml(item.session_uuid)}')">Inspect</button></td>
+              </tr>`;
+          }).join('');
+        }
+        document.getElementById('adminHistoryMeta').textContent =
+          `Page ${adminHistoryPage} of ${adminHistoryPages} (${Number(data.total || 0)} sessions)`;
+        document.getElementById('adminHistoryPrev').disabled = adminHistoryPage <= 1;
+        document.getElementById('adminHistoryNext').disabled = adminHistoryPage >= adminHistoryPages;
+      } catch (err) {
+        if (errEl) {
+          errEl.textContent = 'Failed to load broadcast history: ' + err.message;
+          errEl.classList.add('visible');
+        }
+      }
+    }
+
+    async function openAdminHistoryDetail(sessionUuid) {
+      const modal = document.getElementById('adminHistoryModal');
+      const body = document.getElementById('adminHistoryModalBody');
+      const title = document.getElementById('adminHistoryModalTitle');
+      if (!modal || !body) return;
+      title.textContent = `Session ${sessionUuid.slice(0, 8)}...`;
+      body.innerHTML = '<div style="color:var(--muted);">Loading session detail...</div>';
+      modal.classList.add('open');
+      try {
+        const res = await fetch(`/api/admin/history/${encodeURIComponent(sessionUuid)}`);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.session) {
+          body.innerHTML = `<div class="alert-box visible">${escapeHtml(data.error || 'Session not found.')}</div>`;
+          return;
+        }
+        const s = data.session;
+        const shaStatus = s.sha_prefix_ok === true ? 'OK (8-byte SHA-256 prefix check)' : (s.sha_prefix_ok === false ? 'FAILED (8-byte SHA-256 prefix check)' : 'Pending / N/A');
+        const partsRows = (s.participants || []).map(p => `
+          <tr>
+            <td>${escapeHtml(p.role.toUpperCase())}</td>
+            <td>${escapeHtml(p.label)}</td>
+            <td>${escapeHtml(p.final_status || '--')}</td>
+            <td>${Number(p.d2d_sent)} / ${Number(p.d2d_heard)}</td>
+            <td>${Number(p.acks_sent)}</td>
+            <td>${Number(p.decoded_batches)}/${Number(p.total_batches)}</td>
+            <td>${p.sha_prefix_ok === true ? 'OK' : (p.sha_prefix_ok === false ? 'FAILED' : '--')}</td>
+          </tr>`).join('');
+        body.innerHTML = `
+          <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:8px;">
+            <div><span style="color:var(--muted);">File:</span> <strong>${escapeHtml(s.original_filename)}</strong> (${Number(s.file_bytes).toLocaleString()} B)</div>
+            <div><span style="color:var(--muted);">Status:</span> <strong>${escapeHtml(s.status.toUpperCase())}</strong> (${Number(s.progress)}%)</div>
+            <div><span style="color:var(--muted);">Duration:</span> <strong>${s.duration_s !== null ? escapeHtml(String(s.duration_s)) + 's' : '--'}</strong></div>
+            <div><span style="color:var(--muted);">Receiver Integrity:</span> <strong>${escapeHtml(shaStatus)}</strong></div>
+          </div>
+          ${s.file_sha256 ? `<div style="font-family:var(--mono); font-size:0.74rem; word-break:break-all; color:var(--muted);">Upload SHA-256 (Full): <span style="color:var(--text);">${escapeHtml(s.file_sha256)}</span></div>` : ''}
+          ${s.error_message ? `<div class="alert-box visible">${escapeHtml(s.error_message)}</div>` : ''}
+          <table class="ip-table">
+            <thead>
+              <tr><th>Role</th><th>Node</th><th>Status</th><th>D2D TX/RX</th><th>ACKs</th><th>Decoded</th><th>8B SHA-256</th></tr>
+            </thead>
+            <tbody>${partsRows}</tbody>
+          </table>`;
+      } catch (err) {
+        body.innerHTML = `<div class="alert-box visible">${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    function closeAdminHistoryModal() {
+      document.getElementById('adminHistoryModal')?.classList.remove('open');
+    }
+
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape') {
         closeNodeEditor();
         closeUserEditModal();
         closeUserPwModal();
+        closeAdminHistoryModal();
         closeMobileSidebar();
       }
     });
@@ -2867,9 +3143,10 @@
     switchSection(VALID_SECTIONS.includes(initialSection) ? initialSection : 'overview');
     fetchNodes();
     setInterval(fetchNodes, 3000);
-    refreshPreview();
+    fetchAdminConfig();
     pollLogs();
     fetchUsers();
+    fetchAdminHistory(1);
   </script>
 </body>
 

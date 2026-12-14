@@ -1,6 +1,7 @@
 """Stage 3 tests: Admin Dashboard 6-section layout integration and preserved controls."""
 
 from collections import Counter
+import copy
 from html.parser import HTMLParser
 import os
 import re
@@ -9,11 +10,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import MagicMock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import app as app_module  # noqa: E402
 import auth  # noqa: E402
+from database import load_radio_config_from_db, save_nodes_to_db, save_radio_config_to_db  # noqa: E402
+from lora_config import build_runtime_config  # noqa: E402
 
 
 def _extract_token(client, path="/login"):
@@ -424,8 +428,173 @@ class AdminDashboardIntegrationTestCase(unittest.TestCase):
             'id="simModeStrip"',
             'id="simControlError"',
             'id="broadcastPipeline"',
+            'id="saveAdminConfigBtn"',
         ):
             self.assertIn(needle, demo_html)
+
+    def test_admin_lora_config_persistence_validation_rbac_and_ui_hooks(self):
+        c_adm = self._logged_in_admin()
+        rendered = c_adm.get("/admin").get_data(as_text=True)
+        for needle in (
+            'id="saveAdminConfigBtn"',
+            'id="configSaveError"',
+            'id="configSaveSuccess"',
+            "fetchAdminConfig()",
+            "saveAdminConfig()",
+        ):
+            self.assertIn(needle, rendered)
+        self.assertNotIn("/api/source/config", rendered)
+
+        auth.create_user("src_cfg_t", "SourceSecret123", "source", self.db)
+        auth.create_user("rx_cfg_t", "ReceiverSecret123", "receiver", self.db)
+
+        def _login_user(username, password, expected_portal):
+            cli = self.flask_app.test_client()
+            tok = _extract_token(cli, "/login")
+            res = cli.post(
+                "/login",
+                data={"username": username, "password": password, "csrf_token": tok},
+            )
+            self.assertEqual(res.status_code, 302)
+            tok_p = _extract_token(cli, expected_portal)
+            return cli, tok_p
+
+        tok_adm = _extract_token(c_adm, "/admin")
+        adm_headers = {"X-CSRFToken": tok_adm}
+
+        old_rt = app_module.RUNTIME_CONFIG_PATH
+        old_nodes = copy.deepcopy(app_module.ORCH.nodes_cfg)
+        tmp_rt = os.path.join(self.tmpdir.name, "nonexistent_runtime_config.json")
+        db_uri = f"sqlite:///{self.db}"
+        nodes_cfg = {
+            "driver": "sim",
+            "nodes": [
+                {"id": 0, "role": "relay", "label": "Relay-0", "host": "127.0.0.1", "port": 5801, "enabled": True},
+                {"id": 2, "role": "receiver", "label": "RX-2", "host": "127.0.0.1", "port": 5803, "enabled": True},
+            ],
+        }
+        try:
+            app_module.RUNTIME_CONFIG_PATH = tmp_rt
+            save_nodes_to_db(nodes_cfg, db_uri=db_uri)
+            app_module.ORCH.nodes_cfg = copy.deepcopy(nodes_cfg)
+
+            # Seed existing non-editable radio/sim fields in DB to verify preservation on save
+            seeded = build_runtime_config({"driver": "sim", "uart_device": "/dev/ttyAMA9"})
+            seeded["sim"]["loss"]["source>receiver"] = 0.25
+            save_radio_config_to_db(seeded, db_uri=db_uri)
+
+            # 1. GET /api/config loads saved settings and writes no runtime_config.json
+            r_get = c_adm.get("/api/config")
+            self.assertEqual(r_get.status_code, 200)
+            self.assertEqual(r_get.json["config"]["freq_band"], "IN865")
+            self.assertEqual(r_get.json["config"]["driver"], "sim")
+            self.assertFalse(os.path.exists(tmp_rt))
+
+            # 2. Validation errors -> 400 without mutating DB
+            bad_payloads = [
+                {"freq_band": "JP920"},
+                {"tx_power": 99},
+                {"air_rate": "999"},
+                {"duty_cycle": True},
+                {"duty_cycle": 0.1},
+                {"duty_cycle": 95.0, "air_rate": "0.3", "mode": "d2d"},  # S_D2D = 0
+                {"chunk_size": 8},
+                {"mode": "invalid"},
+                {"sf_d2d": 15},
+            ]
+            for bad in bad_payloads:
+                r_bad = c_adm.post("/api/config", json=bad, headers=adm_headers)
+                self.assertEqual(r_bad.status_code, 400, bad)
+
+            # 3. POST /api/config persists to DB, preserves driver/uart_device/sim, and never writes runtime_config.json
+            r_save = c_adm.post(
+                "/api/config",
+                json={
+                    "freq_band": "EU868",
+                    "tx_power": 17,
+                    "air_rate": "9.6",
+                    "duty_cycle": 5.0,
+                    "chunk_size": 128,
+                    "mode": "d2d",
+                    "sf_d2d": 7,
+                    "driver": "e22",  # must remain locked to active nodes_cfg driver 'sim'
+                    "uart_device": "/dev/tampered",  # must preserve existing uart_device
+                },
+                headers=adm_headers,
+            )
+            self.assertEqual(r_save.status_code, 200, r_save.get_json())
+            self.assertEqual(r_save.json["status"], "saved")
+            self.assertEqual(r_save.json["config"]["freq_band"], "EU868")
+            self.assertEqual(r_save.json["config"]["tx_power"], 17)
+            self.assertEqual(r_save.json["config"]["driver"], "sim")
+            self.assertFalse(os.path.exists(tmp_rt))
+
+            stored = load_radio_config_from_db(db_uri=db_uri)
+            self.assertIsNotNone(stored)
+            self.assertEqual(stored["radio"]["channel"], 18)  # EU868
+            self.assertEqual(stored["radio"]["tx_power_dbm"], 17)
+            self.assertEqual(stored["radio"]["driver"], "sim")
+            self.assertEqual(stored["radio"]["uart_device"], "/dev/ttyAMA9")
+            self.assertEqual(stored["sim"]["loss"]["source>receiver"], 0.25)
+            self.assertEqual(stored["protocol"]["fragment_bytes_b"], 128)
+            self.assertEqual(stored["protocol"]["N_ED"], 2)
+
+            # 4. PUT /api/config also works and GET /api/config reflects updated DB values
+            r_put = c_adm.put(
+                "/api/config",
+                json={"freq_band": "US915", "tx_power": 13, "duty_cycle": 10.0},
+                headers=adm_headers,
+            )
+            self.assertEqual(r_put.status_code, 200)
+            r_get2 = c_adm.get("/api/config")
+            self.assertEqual(r_get2.status_code, 200)
+            self.assertEqual(r_get2.json["config"]["freq_band"], "US915")
+            self.assertEqual(r_get2.json["config"]["tx_power"], 13)
+            self.assertEqual(r_get2.json["config"]["duty_cycle"], 10.0)
+            self.assertFalse(os.path.exists(tmp_rt))
+
+            # 5. CSRF enforcement
+            self.assertEqual(c_adm.post("/api/config", json={"duty_cycle": 5.0}).status_code, 400)
+
+            # 6. Active broadcast rejects config modifications -> 409
+            fake_proc = MagicMock()
+            fake_proc.poll.return_value = None
+            with app_module.ORCH.lock:
+                app_module.ORCH.tx_process = fake_proc
+            try:
+                self.assertEqual(
+                    c_adm.post("/api/config", json={"duty_cycle": 4.0}, headers=adm_headers).status_code,
+                    409,
+                )
+                self.assertEqual(
+                    c_adm.put("/api/config", json={"duty_cycle": 4.0}, headers=adm_headers).status_code,
+                    409,
+                )
+            finally:
+                with app_module.ORCH.lock:
+                    app_module.ORCH.tx_process = None
+
+            # 7. Role isolation: Source, Receiver, and Anonymous blocked on /api/config; Admin blocked on /api/source/config
+            c_src, tok_src = _login_user("src_cfg_t", "SourceSecret123", "/source")
+            c_rx, tok_rx = _login_user("rx_cfg_t", "ReceiverSecret123", "/receiver")
+            anon = self.flask_app.test_client()
+
+            self.assertEqual(c_src.get("/api/config").status_code, 403)
+            self.assertEqual(c_src.post("/api/config", json={}, headers={"X-CSRFToken": tok_src}).status_code, 403)
+            self.assertEqual(c_src.put("/api/config", json={}, headers={"X-CSRFToken": tok_src}).status_code, 403)
+
+            self.assertEqual(c_rx.get("/api/config").status_code, 403)
+            self.assertEqual(c_rx.post("/api/config", json={}, headers={"X-CSRFToken": tok_rx}).status_code, 403)
+
+            self.assertEqual(anon.get("/api/config").status_code, 401)
+
+            # Keep /api/source/config restricted to Source only
+            self.assertEqual(c_adm.get("/api/source/config").status_code, 403)
+            self.assertEqual(c_adm.post("/api/source/config", json={}, headers=adm_headers).status_code, 403)
+            self.assertEqual(c_src.get("/api/source/config").status_code, 200)
+        finally:
+            app_module.ORCH.nodes_cfg = old_nodes
+            app_module.RUNTIME_CONFIG_PATH = old_rt
 
 
 if __name__ == "__main__":

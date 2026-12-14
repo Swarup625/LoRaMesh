@@ -918,6 +918,37 @@
               Download Verified File
             </button>
           </section>
+
+          <section class="card" id="rxHistoryCard" style="margin-top:18px;">
+            <div class="card-header">
+              <div>
+                <h2>Reception History</h2>
+                <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">
+                  Past broadcasts targeting your receiver node (8-byte SHA-256 prefix check)
+                </div>
+              </div>
+              <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+                <select id="rxHistoryStatus" onchange="fetchReceiverHistory(1)">
+                  <option value="">All Statuses</option>
+                  <option value="complete">Complete</option>
+                  <option value="error">Error</option>
+                  <option value="stopped">Stopped</option>
+                </select>
+                <button type="button" class="btn btn-xs" onclick="fetchReceiverHistory(rxHistoryPage)">Refresh</button>
+              </div>
+            </div>
+            <div id="rxHistoryError" class="alert-box"></div>
+            <div id="rxHistoryList" style="display:flex; flex-direction:column; gap:8px; font-size:0.82rem;">
+              <div style="color:var(--muted);">Loading reception history...</div>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.78rem; color:var(--muted);">
+              <span id="rxHistoryMeta">Page 1 of 1 (0 sessions)</span>
+              <div style="display:flex; gap:8px;">
+                <button id="rxHistoryPrev" type="button" class="btn btn-xs" onclick="fetchReceiverHistory(rxHistoryPage - 1)" disabled>Prev</button>
+                <button id="rxHistoryNext" type="button" class="btn btn-xs" onclick="fetchReceiverHistory(rxHistoryPage + 1)" disabled>Next</button>
+              </div>
+            </div>
+          </section>
         </div>
 
         <!-- 4. Network / Node Information -->
@@ -1340,9 +1371,69 @@
       }
     }
 
+    let rxHistoryPage = 1;
+    let rxHistoryPages = 1;
+
+    async function fetchReceiverHistory(page = 1) {
+      const targetPage = Math.max(1, Number(page) || 1);
+      const errEl = document.getElementById('rxHistoryError');
+      if (errEl) { errEl.textContent = ''; errEl.classList.remove('visible'); }
+      const params = new URLSearchParams({ page: String(targetPage), per_page: '10' });
+      if (selectedReceiverId !== null && selectedReceiverId !== undefined) {
+        params.set('receiver_id', String(selectedReceiverId));
+      }
+      const st = document.getElementById('rxHistoryStatus')?.value || '';
+      if (st) params.set('status', st);
+      try {
+        const res = await fetch(`/api/receiver/history?${params.toString()}`);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (errEl) {
+            errEl.textContent = data.error || `Failed to load reception history (HTTP ${res.status}).`;
+            errEl.classList.add('visible');
+          }
+          return;
+        }
+        rxHistoryPage = data.page || 1;
+        rxHistoryPages = Math.max(1, data.pages || 1);
+        const listEl = document.getElementById('rxHistoryList');
+        const items = data.items || [];
+        if (!items.length) {
+          listEl.innerHTML = '<div style="color:var(--muted);">No past broadcasts recorded for this receiver yet.</div>';
+        } else {
+          listEl.innerHTML = items.map(item => {
+            const shaTxt = item.sha_prefix_ok === true
+              ? '8-byte SHA-256 prefix check: OK'
+              : (item.sha_prefix_ok === false ? '8-byte SHA-256 prefix check: FAILED' : '8-byte SHA-256 prefix check: Pending');
+            const durTxt = item.duration_s !== null && item.duration_s !== undefined ? `${item.duration_s}s` : '--';
+            return `
+              <div style="padding:10px 12px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2); display:flex; flex-direction:column; gap:4px;">
+                <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                  <strong>${escapeHtml(item.original_filename)} (${Number(item.file_bytes).toLocaleString()} B)</strong>
+                  <span>${escapeHtml(item.status.toUpperCase())} &bull; ${escapeHtml(durTxt)}</span>
+                </div>
+                <div style="font-size:0.76rem; color:var(--muted);">
+                  Session #${Number(item.protocol_session_id)} &bull; ${escapeHtml(shaTxt)}
+                </div>
+              </div>`;
+          }).join('');
+        }
+        document.getElementById('rxHistoryMeta').textContent =
+          `Page ${rxHistoryPage} of ${rxHistoryPages} (${Number(data.total || 0)} sessions)`;
+        document.getElementById('rxHistoryPrev').disabled = rxHistoryPage <= 1;
+        document.getElementById('rxHistoryNext').disabled = rxHistoryPage >= rxHistoryPages;
+      } catch (err) {
+        if (errEl) {
+          errEl.textContent = 'Failed to load reception history: ' + err.message;
+          errEl.classList.add('visible');
+        }
+      }
+    }
+
     async function refreshAll() {
       await fetchStatus();
       await fetchFiles();
+      await fetchReceiverHistory(1);
     }
 
     document.addEventListener('keydown', e => {

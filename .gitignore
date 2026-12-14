@@ -6,4 +6,7 @@ uploads/
 runtime_config.json
 nodes.json
 users.db
+loramesh_orm.db
 .flask_secret
+.env
+backups/

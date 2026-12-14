@@ -104,6 +104,9 @@ class OneClickDemoLoginTestCase(unittest.TestCase):
                 ("post", "/api/sim/start", {}),
                 ("post", "/api/sim/stop", {}),
                 ("post", "/api/preview", {"json": {"duty_cycle": 10}}),
+                ("get", "/api/config", {}),
+                ("post", "/api/config", {"json": {"duty_cycle": 10}}),
+                ("put", "/api/config", {"json": {"duty_cycle": 10}}),
                 ("post", "/api/broadcast", {"data": {"file": (io.BytesIO(b"x"), "a.bin")}}),
                 ("post", "/api/stop", {}),
                 ("get", "/api/logs", {}),
@@ -365,6 +368,57 @@ class OneClickDemoLoginTestCase(unittest.TestCase):
         self.assertNotIn("only_in_sess1", u2)
         self.assertEqual(c1.get("/api/demo/logs").json["status"], "idle")
         self.assertEqual(c2.get("/api/demo/logs").json["status"], "complete")
+
+    def test_demo_admin_config_isolated_from_real_db_and_rbaced(self):
+        from database import load_radio_config_from_db
+
+        db_uri = f"sqlite:///{self.db}"
+        self.assertIsNone(load_radio_config_from_db(db_uri=db_uri))
+
+        c_adm, _ = self._start_demo("admin")
+        tok_adm = c_adm.get("/api/csrf-token").json["csrf_token"]
+        headers_adm = {"X-CSRFToken": tok_adm}
+
+        # 1. GET & POST/PUT /api/demo/config use in-memory DemoSandbox only
+        r_get = c_adm.get("/api/demo/config")
+        self.assertEqual(r_get.status_code, 200)
+        self.assertTrue(r_get.json["demo_mode"])
+        self.assertEqual(r_get.json["config"]["freq_band"], "IN865")
+
+        r_save = c_adm.post(
+            "/api/demo/config",
+            json={"freq_band": "EU868", "tx_power": 17, "air_rate": "9.6", "duty_cycle": 5.0, "chunk_size": 128},
+            headers=headers_adm,
+        )
+        self.assertEqual(r_save.status_code, 200)
+        self.assertEqual(r_save.json["status"], "saved")
+        self.assertTrue(r_save.json["demo_mode"])
+        self.assertEqual(r_save.json["config"]["freq_band"], "EU868")
+        self.assertEqual(c_adm.get("/api/demo/config").json["config"]["chunk_size"], 128)
+
+        # Real DB remains completely untouched
+        self.assertIsNone(load_radio_config_from_db(db_uri=db_uri))
+
+        # 2. Invalid values return 400; active demo broadcast returns 409
+        self.assertEqual(c_adm.post("/api/demo/config", json={"duty_cycle": True}, headers=headers_adm).status_code, 400)
+        demo_sid = c_adm.get("/api/me").json["demo_sid"]
+        st = app_module.DEMO_SANDBOX._get(demo_sid)
+        old_status = st.status
+        st.status = "running"
+        try:
+            self.assertEqual(c_adm.put("/api/demo/config", json={"duty_cycle": 6.0}, headers=headers_adm).status_code, 409)
+        finally:
+            st.status = old_status
+
+        # 3. Demo Source and Demo Receiver blocked from /api/demo/config
+        for other_role in ("source", "receiver"):
+            c_other, _ = self._start_demo(other_role)
+            tok_other = c_other.get("/api/csrf-token").json["csrf_token"]
+            self.assertEqual(c_other.get("/api/demo/config").status_code, 403)
+            self.assertEqual(
+                c_other.post("/api/demo/config", json={"duty_cycle": 5.0}, headers={"X-CSRFToken": tok_other}).status_code,
+                403,
+            )
 
 
 if __name__ == "__main__":

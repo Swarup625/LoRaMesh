@@ -8,9 +8,11 @@ subprocesses (source_pi.py / relay_pi.py / receiver_pi.py).
 import collections
 import copy
 from datetime import datetime, timezone
+import hashlib
 import math
 import threading
 import time
+import uuid
 
 from auth import (
     AccountConstraintError,
@@ -147,6 +149,37 @@ class _DemoSessionState:
             "[DEMO receiver ED2] sent ACK n=25 superslot 0/3 batch 0 esi 10012",
         ]
         self.file_mtime = time.time() - 2.0
+        self.history = [
+            {
+                "session_uuid": "demo-session-0000-0000-000000000042",
+                "protocol_session_id": 42,
+                "driver": "sim",
+                "initiated_by_username": "demo_source",
+                "target_receiver_label": "Receiver Node-1 (Simulated)",
+                "original_filename": "firmware_v2.4.bin",
+                "file_bytes": len(SAMPLE_DEMO_PAYLOAD),
+                "file_sha256": hashlib.sha256(SAMPLE_DEMO_PAYLOAD).hexdigest(),
+                "status": "complete",
+                "phase": "COMPLETE",
+                "progress": 100,
+                "acks": 3,
+                "total_acks": 3,
+                "sha_prefix_ok": True,
+                "sha_verification_method": "8-byte SHA-256 prefix check",
+                "error_message": None,
+                "started_at": now_iso,
+                "completed_at": now_iso,
+                "duration_s": 10.0,
+                "participant_count": 4,
+                "participants": [
+                    {"ed_index": -1, "role": "source", "label": "TX Gateway (Source)", "final_status": "complete", "d2d_sent": 0, "d2d_heard": 0, "acks_sent": 0, "decoded_batches": 0, "total_batches": 0, "sha_prefix_ok": None, "error_summary": None},
+                    {"ed_index": 0, "role": "relay", "label": "Relay Node-1 (Simulated)", "final_status": "complete", "d2d_sent": 2, "d2d_heard": 1, "acks_sent": 0, "decoded_batches": 1, "total_batches": 1, "sha_prefix_ok": None, "error_summary": None},
+                    {"ed_index": 1, "role": "relay", "label": "Relay Node-2 (Simulated)", "final_status": "complete", "d2d_sent": 1, "d2d_heard": 2, "acks_sent": 0, "decoded_batches": 1, "total_batches": 1, "sha_prefix_ok": None, "error_summary": None},
+                    {"ed_index": 2, "role": "receiver", "label": "Receiver Node-1 (Simulated)", "final_status": "complete", "d2d_sent": 0, "d2d_heard": 4, "acks_sent": 1, "decoded_batches": 1, "total_batches": 1, "sha_prefix_ok": True, "error_summary": None},
+                ],
+                "demo_mode": True,
+            }
+        ]
 
 
 class DemoSandboxManager:
@@ -348,7 +381,10 @@ class DemoSandboxManager:
         if freq_band not in BAND_CHANNELS:
             return None, f"Invalid freq_band '{freq_band}'."
         try:
-            tx_power = int(body.get("tx_power", flat["tx_power"]))
+            raw_pwr = body.get("tx_power", flat["tx_power"])
+            if isinstance(raw_pwr, bool):
+                raise ValueError("bool")
+            tx_power = int(raw_pwr)
         except (TypeError, ValueError):
             return None, "tx_power must be an integer."
         if tx_power not in POWER_MAP:
@@ -357,10 +393,16 @@ class DemoSandboxManager:
         if air_rate not in AIR_RATE_STR:
             return None, f"Invalid air_rate '{air_rate}'."
         try:
-            duty_cycle = float(body.get("duty_cycle", flat["duty_cycle"]))
-            chunk_size = int(body.get("chunk_size", flat["chunk_size"]))
-            sf_d2d = int(body.get("sf_d2d", flat["sf_d2d"]))
-            initial_sf = int(body.get("initial_sf", flat["initial_sf"]))
+            raw_dc = body.get("duty_cycle", flat["duty_cycle"])
+            raw_cs = body.get("chunk_size", flat["chunk_size"])
+            raw_sf_d2d = body.get("sf_d2d", flat["sf_d2d"])
+            raw_init_sf = body.get("initial_sf", flat["initial_sf"])
+            if any(isinstance(v, bool) for v in (raw_dc, raw_cs, raw_sf_d2d, raw_init_sf)):
+                raise ValueError("bool")
+            duty_cycle = float(raw_dc)
+            chunk_size = int(raw_cs)
+            sf_d2d = int(raw_sf_d2d)
+            initial_sf = int(raw_init_sf)
         except (TypeError, ValueError):
             return None, "Invalid numeric LoRa parameter."
         mode = str(body.get("mode", flat["mode"])).strip().lower()
@@ -421,6 +463,11 @@ class DemoSandboxManager:
             st = self._get(demo_sid)
             return self._build_demo_radio_payload(st, overrides=body, save=False)
 
+    def is_running(self, demo_sid):
+        with self._lock:
+            st = self._get(demo_sid)
+            return st.status == "running"
+
     def save_source_config(self, demo_sid, body):
         with self._lock:
             st = self._get(demo_sid)
@@ -479,6 +526,35 @@ class DemoSandboxManager:
                 f"[DEMO receiver] update written to {st.filename}, 8-byte SHA-256 prefix check OK",
                 f"[DEMO receiver] sent ACK n=19 superslot 0/3 batch 0 esi 10005",
             ]
+            now_iso = datetime.now(timezone.utc).isoformat()
+            st.history.insert(0, {
+                "session_uuid": str(uuid.uuid4()),
+                "protocol_session_id": st.session_id,
+                "driver": st.driver,
+                "initiated_by_username": st.initiated_by["username"],
+                "target_receiver_label": rx["label"],
+                "original_filename": st.filename,
+                "file_bytes": st.file_bytes,
+                "file_sha256": hashlib.sha256(SAMPLE_DEMO_PAYLOAD).hexdigest(),
+                "status": "complete",
+                "phase": "COMPLETE",
+                "progress": 100,
+                "acks": st.acks,
+                "total_acks": st.total_acks,
+                "sha_prefix_ok": True,
+                "sha_verification_method": "8-byte SHA-256 prefix check",
+                "error_message": None,
+                "started_at": now_iso,
+                "completed_at": now_iso,
+                "duration_s": 1.0,
+                "participant_count": st.total_acks + 1,
+                "participants": [
+                    {"ed_index": -1, "role": "source", "label": "TX Gateway (Source)", "final_status": "complete", "d2d_sent": 0, "d2d_heard": 0, "acks_sent": 0, "decoded_batches": 0, "total_batches": 0, "sha_prefix_ok": None, "error_summary": None},
+                    {"ed_index": 0, "role": "receiver", "label": rx["label"], "final_status": "complete", "d2d_sent": 0, "d2d_heard": 4, "acks_sent": 1, "decoded_batches": 1, "total_batches": 1, "sha_prefix_ok": True, "error_summary": None},
+                ],
+                "demo_mode": True,
+            })
+            st.history = st.history[:50]
             return {
                 "status": "started",
                 "session_id": st.session_id,
@@ -669,3 +745,40 @@ class DemoSandboxManager:
             base = st.filename or "firmware_v2.4.bin"
             sample_name = base if base.startswith("demo_sample_") else f"demo_sample_{base}"
             return sample_name, SAMPLE_DEMO_PAYLOAD
+
+    # --- Broadcast History (Simulated) ---
+    def _filter_demo_history_item(self, item, role_scope):
+        out = copy.deepcopy(item)
+        if role_scope == "receiver":
+            out.pop("initiated_by_username", None)
+            out.pop("file_sha256", None)
+            out["participants"] = [p for p in out.get("participants", []) if p.get("role") == "receiver"]
+        return out
+
+    def list_history(self, demo_sid, *, role_scope, status=None, page=1, per_page=10):
+        with self._lock:
+            st = self._get(demo_sid)
+            items = list(st.history)
+            if status:
+                items = [x for x in items if x.get("status") == status]
+            total = len(items)
+            page_num = max(1, int(page or 1))
+            limit = max(1, min(50, int(per_page or 10)))
+            pages = math.ceil(total / limit) if total > 0 else 0
+            sliced = items[(page_num - 1) * limit : page_num * limit]
+            return {
+                "items": [self._filter_demo_history_item(x, role_scope) for x in sliced],
+                "total": total,
+                "page": page_num,
+                "per_page": limit,
+                "pages": pages,
+                "demo_mode": True,
+            }
+
+    def get_history_detail(self, demo_sid, session_uuid, *, role_scope):
+        with self._lock:
+            st = self._get(demo_sid)
+            for item in st.history:
+                if item.get("session_uuid") == session_uuid:
+                    return self._filter_demo_history_item(item, role_scope)
+            return None

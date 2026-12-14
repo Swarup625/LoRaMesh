@@ -1,23 +1,31 @@
-"""SQLite-backed user authentication and role-based access control (RBAC).
+"""SQLAlchemy-backed user authentication and role-based access control (RBAC).
 
 Provides:
-- SQLite user persistence with Werkzeug password hashing (never plaintext)
+- SQLAlchemy user persistence (PostgreSQL primary, SQLite-compatible for tests)
+- Werkzeug password hashing (never plaintext)
 - Persistent Flask session secret helper
 - Session login/logout helpers with session-fixation protection
-- Server-side @login_required and @role_required decorators
+- Concurrent-safe last-active-admin protection (PostgreSQL FOR UPDATE row locking)
+- Server-side @login_required, @role_required, and @demo_role_required decorators
 """
 
-from contextlib import closing
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from functools import wraps
 import html
 import os
 import secrets
-import sqlite3
 
-from flask import current_app, jsonify, redirect, request, session, url_for
+from flask import current_app, has_app_context, jsonify, redirect, request, session, url_for
 from flask_wtf.csrf import generate_csrf
+from sqlalchemy import create_engine, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
 from werkzeug.security import check_password_hash, generate_password_hash
+
+from database.db import db, normalize_database_uri
+from database.models import User
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 USERS_DB_PATH = os.path.join(BASE_DIR, "users.db")
@@ -55,28 +63,73 @@ def get_or_create_secret_key(secret_path=SECRET_FILE_PATH):
     return new_key
 
 
-def _connect(db_path=USERS_DB_PATH):
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
-    return conn
+def _resolve_auth_target(db_path=None):
+    """Determine whether to use Flask-SQLAlchemy's db.session or a standalone SQLAlchemy URI.
+
+    Returns ``(use_flask_db, uri)``:
+    - If a custom ``db_path`` (different from default ``USERS_DB_PATH``) is explicitly
+      supplied (e.g. temporary SQLite DB in tests or an explicit SQLAlchemy URI),
+      returns ``(False, uri)``.
+    - If inside a Flask app context whose ``AUTH_DB_PATH`` was overridden by a test
+      (different from ``USERS_DB_PATH``), returns ``(False, sqlite_uri)``.
+    - If inside a Flask app context configured with PostgreSQL (or ``DATABASE_URL``),
+      uses Flask-SQLAlchemy's pooled ``db.session`` (``(True, None)``).
+    - Otherwise falls back to a SQLAlchemy URI for ``DATABASE_URL`` (if set) or the
+      local SQLite ``users.db`` path.
+    """
+    explicit_custom = db_path is not None and db_path != USERS_DB_PATH
+    if explicit_custom:
+        raw = str(db_path).strip()
+        if "://" in raw:
+            return False, normalize_database_uri(raw)
+        return False, f"sqlite:///{os.path.abspath(raw)}"
+
+    if has_app_context():
+        app_auth_path = current_app.config.get("AUTH_DB_PATH", USERS_DB_PATH)
+        if app_auth_path != USERS_DB_PATH:
+            raw = str(app_auth_path).strip()
+            if "://" in raw:
+                return False, normalize_database_uri(raw)
+            return False, f"sqlite:///{os.path.abspath(raw)}"
+        app_sa_uri = (current_app.config.get("SQLALCHEMY_DATABASE_URI") or "").strip()
+        if "sqlalchemy" in current_app.extensions and app_sa_uri.startswith("postgresql"):
+            return True, None
+
+    env_url = os.environ.get("DATABASE_URL", "").strip()
+    if env_url and not explicit_custom:
+        return False, normalize_database_uri(env_url)
+
+    target_file = os.path.abspath(db_path or USERS_DB_PATH)
+    return False, f"sqlite:///{target_file}"
+
+
+@contextmanager
+def _auth_session(db_path=None, *, ensure_table=True):
+    """Yield a SQLAlchemy Session bound to PostgreSQL or SQLite, with clean teardown."""
+    use_flask_db, uri = _resolve_auth_target(db_path)
+    if use_flask_db:
+        # PostgreSQL schema is managed by Flask-Migrate/Alembic (no per-request DDL).
+        yield db.session
+        return
+
+    engine_kwargs = {"pool_pre_ping": True}
+    if uri.startswith("sqlite"):
+        # NullPool closes SQLite file handles immediately so Windows temp dirs clean up cleanly.
+        engine_kwargs["poolclass"] = NullPool
+    engine = create_engine(uri, **engine_kwargs)
+    try:
+        if ensure_table and uri.startswith("sqlite"):
+            User.__table__.create(bind=engine, checkfirst=True)
+        with Session(engine) as sess:
+            yield sess
+    finally:
+        engine.dispose()
 
 
 def init_db(db_path=USERS_DB_PATH):
     """Create the users table if it does not already exist."""
-    with closing(_connect(db_path)) as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                username TEXT NOT NULL UNIQUE,
-                password_hash TEXT NOT NULL,
-                role TEXT NOT NULL CHECK(role IN ('admin', 'source', 'receiver')),
-                is_active INTEGER NOT NULL DEFAULT 1,
-                created_at TEXT NOT NULL
-            )
-            """
-        )
-        conn.commit()
+    with _auth_session(db_path, ensure_table=True):
+        pass
 
 
 class DuplicateUserError(ValueError):
@@ -105,14 +158,28 @@ def _validate_password(password, password_confirm=None):
         raise ValueError("Password confirmation does not match.")
 
 
-def _public_user_dict(row):
-    """Serialize a user row without ever exposing password_hash."""
+def _format_created_at(val):
+    if isinstance(val, datetime):
+        return val.isoformat()
+    return val
+
+
+def _public_user_dict(user_obj):
+    """Serialize a User ORM instance or row without ever exposing password_hash."""
+    if isinstance(user_obj, User):
+        return {
+            "id": user_obj.id,
+            "username": user_obj.username,
+            "role": user_obj.role,
+            "is_active": bool(user_obj.is_active),
+            "created_at": _format_created_at(user_obj.created_at),
+        }
     return {
-        "id": row["id"],
-        "username": row["username"],
-        "role": row["role"],
-        "is_active": bool(row["is_active"]),
-        "created_at": row["created_at"],
+        "id": user_obj.id,
+        "username": user_obj.username,
+        "role": user_obj.role,
+        "is_active": bool(user_obj.is_active),
+        "created_at": _format_created_at(user_obj.created_at),
     }
 
 
@@ -123,28 +190,25 @@ def create_user(username, password, role, db_path=USERS_DB_PATH):
     if role not in VALID_ROLES:
         raise ValueError(f"Role must be one of {VALID_ROLES}.")
 
-    init_db(db_path)
     pw_hash = generate_password_hash(password)
-    now_iso = datetime.now(timezone.utc).isoformat()
-    try:
-        with closing(_connect(db_path)) as conn:
-            cur = conn.execute(
-                """
-                INSERT INTO users (username, password_hash, role, is_active, created_at)
-                VALUES (?, ?, ?, 1, ?)
-                """,
-                (clean_user, pw_hash, role, now_iso),
-            )
-            conn.commit()
-            return {
-                "id": cur.lastrowid,
-                "username": clean_user,
-                "role": role,
-                "is_active": True,
-                "created_at": now_iso,
-            }
-    except sqlite3.IntegrityError as exc:
-        raise DuplicateUserError(f"Username '{clean_user}' already exists.") from exc
+    now_dt = datetime.now(timezone.utc)
+    with _auth_session(db_path) as sess:
+        user = User(
+            username=clean_user,
+            password_hash=pw_hash,
+            role=role,
+            is_active=True,
+            created_at=now_dt,
+            updated_at=now_dt,
+        )
+        sess.add(user)
+        try:
+            sess.commit()
+        except IntegrityError as exc:
+            sess.rollback()
+            raise DuplicateUserError(f"Username '{clean_user}' already exists.") from exc
+        sess.refresh(user)
+        return _public_user_dict(user)
 
 
 def create_managed_user(username, password, role, password_confirm=None, db_path=USERS_DB_PATH):
@@ -157,11 +221,11 @@ def create_managed_user(username, password, role, password_confirm=None, db_path
 
 def list_users(db_path=USERS_DB_PATH):
     """Return all user records ordered by ID, excluding password hashes."""
-    init_db(db_path)
-    with closing(_connect(db_path)) as conn:
-        rows = conn.execute(
-            "SELECT id, username, role, is_active, created_at FROM users ORDER BY id ASC"
-        ).fetchall()
+    with _auth_session(db_path) as sess:
+        rows = sess.execute(
+            select(User.id, User.username, User.role, User.is_active, User.created_at)
+            .order_by(User.id.asc())
+        ).all()
     return [_public_user_dict(r) for r in rows]
 
 
@@ -169,12 +233,11 @@ def get_user_record(user_id, db_path=USERS_DB_PATH):
     """Fetch a single user record (active or disabled) without password_hash."""
     if user_id is None:
         return None
-    init_db(db_path)
-    with closing(_connect(db_path)) as conn:
-        row = conn.execute(
-            "SELECT id, username, role, is_active, created_at FROM users WHERE id = ?",
-            (user_id,),
-        ).fetchone()
+    with _auth_session(db_path) as sess:
+        row = sess.execute(
+            select(User.id, User.username, User.role, User.is_active, User.created_at)
+            .where(User.id == user_id)
+        ).first()
     return _public_user_dict(row) if row else None
 
 
@@ -189,117 +252,105 @@ def update_managed_user(
     password_confirm=None,
     db_path=USERS_DB_PATH,
 ):
-    """Atomically update an existing user while enforcing self and last-admin protections."""
-    init_db(db_path)
-    with closing(_connect(db_path)) as conn:
-        conn.isolation_level = None
-        conn.execute("BEGIN IMMEDIATE")
+    """Atomically update an existing user while enforcing self and last-admin protections.
+
+    Uses ``SELECT ... FOR UPDATE`` row locking on PostgreSQL (and atomic transactions on
+    SQLite) so concurrent admin requests cannot disable or demote the last active admin.
+    """
+    with _auth_session(db_path) as sess:
+        is_pg = sess.bind is not None and sess.bind.dialect.name == "postgresql"
         try:
-            row = conn.execute(
-                "SELECT id, username, role, is_active, created_at FROM users WHERE id = ?",
-                (target_id,),
-            ).fetchone()
-            if not row:
+            target_stmt = select(User).where(User.id == target_id)
+            if is_pg:
+                target_stmt = target_stmt.with_for_update()
+            user = sess.execute(target_stmt).scalar_one_or_none()
+            if user is None:
                 raise LookupError("User not found.")
 
-            new_username = row["username"]
+            def _locked_active_admin_count():
+                admin_stmt = select(User.id).where(
+                    User.role == "admin",
+                    User.is_active.is_(True),
+                )
+                if is_pg:
+                    admin_stmt = admin_stmt.with_for_update()
+                return len(sess.execute(admin_stmt).all())
+
+            new_username = user.username
             if username is not None:
                 new_username = _validate_username(username)
 
-            new_role = row["role"]
+            new_role = user.role
             if role is not None:
                 if role not in VALID_ROLES:
                     raise ValueError(f"Invalid role '{role}'.")
-                if role != row["role"]:
+                if role != user.role:
                     if actor_id is not None and target_id == actor_id:
                         raise AccountConstraintError("You cannot change your own role.")
                     if role == "admin":
                         raise AccountConstraintError("Cannot promote accounts to admin via user management.")
-                    if row["role"] == "admin":
-                        active_admins = conn.execute(
-                            "SELECT COUNT(*) FROM users WHERE role = 'admin' AND is_active = 1"
-                        ).fetchone()[0]
-                        if row["is_active"] and active_admins <= 1:
+                    if user.role == "admin":
+                        if user.is_active and _locked_active_admin_count() <= 1:
                             raise AccountConstraintError("Cannot demote the last active admin account.")
                     new_role = role
 
-            new_active = bool(row["is_active"])
+            new_active = bool(user.is_active)
             if is_active is not None:
                 if not isinstance(is_active, bool):
                     raise ValueError("is_active must be a boolean.")
-                if not is_active and row["is_active"]:
+                if not is_active and user.is_active:
                     if actor_id is not None and target_id == actor_id:
                         raise AccountConstraintError("You cannot disable your own admin account.")
-                    if row["role"] == "admin":
-                        active_admins = conn.execute(
-                            "SELECT COUNT(*) FROM users WHERE role = 'admin' AND is_active = 1"
-                        ).fetchone()[0]
-                        if active_admins <= 1:
+                    if user.role == "admin":
+                        if _locked_active_admin_count() <= 1:
                             raise AccountConstraintError("Cannot disable the last active admin account.")
                 new_active = is_active
 
-            new_pw_hash = None
             if password is not None:
                 _validate_password(password, password_confirm=password_confirm)
-                new_pw_hash = generate_password_hash(password)
+                user.password_hash = generate_password_hash(password)
+
+            user.username = new_username
+            user.role = new_role
+            user.is_active = new_active
+            user.updated_at = datetime.now(timezone.utc)
 
             try:
-                if new_pw_hash is not None:
-                    conn.execute(
-                        """
-                        UPDATE users
-                        SET username = ?, role = ?, is_active = ?, password_hash = ?
-                        WHERE id = ?
-                        """,
-                        (new_username, new_role, 1 if new_active else 0, new_pw_hash, target_id),
-                    )
-                else:
-                    conn.execute(
-                        """
-                        UPDATE users
-                        SET username = ?, role = ?, is_active = ?
-                        WHERE id = ?
-                        """,
-                        (new_username, new_role, 1 if new_active else 0, target_id),
-                    )
-            except sqlite3.IntegrityError as exc:
+                sess.commit()
+            except IntegrityError as exc:
+                sess.rollback()
                 raise DuplicateUserError(f"Username '{new_username}' already exists.") from exc
 
-            updated = conn.execute(
-                "SELECT id, username, role, is_active, created_at FROM users WHERE id = ?",
-                (target_id,),
-            ).fetchone()
-            conn.execute("COMMIT")
-            return _public_user_dict(updated)
+            sess.refresh(user)
+            return _public_user_dict(user)
         except Exception:
-            conn.execute("ROLLBACK")
+            sess.rollback()
             raise
 
 
 def authenticate_user(username, password, db_path=USERS_DB_PATH):
-    """Verify username and password against SQLite hash. Returns user dict or None."""
+    """Verify username and password against stored hash. Returns user dict or None."""
     clean_user = (username or "").strip()
     if not clean_user or not password:
         return None
-    init_db(db_path)
-    with closing(_connect(db_path)) as conn:
-        row = conn.execute(
-            "SELECT id, username, password_hash, role, is_active FROM users WHERE username = ?",
-            (clean_user,),
-        ).fetchone()
+    with _auth_session(db_path) as sess:
+        row = sess.execute(
+            select(User.id, User.username, User.password_hash, User.role, User.is_active)
+            .where(User.username == clean_user)
+        ).first()
     if not row:
         # Spend the same hashing time as a real check so response timing
         # does not reveal whether a username exists.
         check_password_hash(_DUMMY_HASH, password)
         return None
-    if not check_password_hash(row["password_hash"], password):
+    if not check_password_hash(row.password_hash, password):
         return None
-    if not row["is_active"]:
+    if not row.is_active:
         return None
     return {
-        "id": row["id"],
-        "username": row["username"],
-        "role": row["role"],
+        "id": row.id,
+        "username": row.username,
+        "role": row.role,
     }
 
 
@@ -307,28 +358,28 @@ def get_user_by_id(user_id, db_path=USERS_DB_PATH):
     """Fetch an active user by ID."""
     if user_id is None:
         return None
-    init_db(db_path)
-    with closing(_connect(db_path)) as conn:
-        row = conn.execute(
-            "SELECT id, username, role, is_active FROM users WHERE id = ?",
-            (user_id,),
-        ).fetchone()
-    if not row or not row["is_active"]:
+    with _auth_session(db_path) as sess:
+        row = sess.execute(
+            select(User.id, User.username, User.role, User.is_active)
+            .where(User.id == user_id)
+        ).first()
+    if not row or not row.is_active:
         return None
     return {
-        "id": row["id"],
-        "username": row["username"],
-        "role": row["role"],
+        "id": row.id,
+        "username": row.username,
+        "role": row.role,
     }
 
 
 def has_admin(db_path=USERS_DB_PATH):
     """Return True if at least one active admin user exists."""
-    init_db(db_path)
-    with closing(_connect(db_path)) as conn:
-        row = conn.execute(
-            "SELECT 1 FROM users WHERE role = 'admin' AND is_active = 1 LIMIT 1"
-        ).fetchone()
+    with _auth_session(db_path) as sess:
+        row = sess.execute(
+            select(User.id)
+            .where(User.role == "admin", User.is_active.is_(True))
+            .limit(1)
+        ).first()
     return row is not None
 
 
@@ -346,7 +397,7 @@ def login_user_session(user):
 
 
 def login_demo_session(role):
-    """Establish an isolated, ephemeral demo session (never backed by SQLite)."""
+    """Establish an isolated, ephemeral demo session (never backed by the database)."""
     if role not in VALID_ROLES:
         raise ValueError(f"Invalid demo role '{role}'.")
     session.clear()
@@ -375,7 +426,7 @@ def is_demo_user(user=None):
 
 
 def current_user():
-    """Return the authenticated active user (SQLite or demo session), or None."""
+    """Return the authenticated active user (database or demo session), or None."""
     if session.get("is_demo"):
         role = session.get("demo_role")
         if role not in VALID_ROLES:

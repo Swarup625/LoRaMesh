@@ -7,6 +7,17 @@ matches on all Pis, runs source_pi.py asynchronously, streams live logs, and
 proxies the reassembled file from the Receiver Pi.
 """
 
+import os
+
+from dotenv import load_dotenv
+
+# Load project .env before importing database/auth modules or initializing Flask/ORCH.
+# Existing environment variables always take precedence (override=False).
+_DOTENV_PATH = os.environ.get("LORA_DOTENV_PATH") or os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), ".env"
+)
+load_dotenv(_DOTENV_PATH, override=False)
+
 import argparse
 import atexit
 import collections
@@ -16,7 +27,6 @@ from datetime import timedelta
 import html
 import json
 import math
-import os
 import random
 import re
 import subprocess
@@ -27,6 +37,7 @@ import time
 import requests
 from flask import Flask, Response, jsonify, redirect, render_template, request, stream_with_context, url_for
 from flask_wtf.csrf import CSRFError, CSRFProtect, generate_csrf
+from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.utils import secure_filename
 
 from auth import (
@@ -52,6 +63,19 @@ from auth import (
     update_managed_user,
 )
 from demo_sandbox import DemoSandboxManager
+from database import (
+    compute_file_sha256,
+    create_broadcast_session,
+    finalize_broadcast_session,
+    get_broadcast_history_detail,
+    init_database,
+    list_broadcast_history,
+    load_nodes_from_db,
+    load_radio_config_from_db,
+    recover_stale_running_sessions,
+    save_nodes_to_db,
+    save_radio_config_to_db,
+)
 from lora_config import (
     AIR_RATE_STR,
     BAND_CHANNELS,
@@ -76,7 +100,12 @@ app.config.update(
     WTF_CSRF_TIME_LIMIT=None,  # token lives as long as the session (8 h)
     MAX_CONTENT_LENGTH=4 * 1024 * 1024,  # 4 MB upload cap
 )
-init_db(app.config["AUTH_DB_PATH"])
+init_database(app)
+if not (app.config.get("SQLALCHEMY_DATABASE_URI") or "").startswith("postgresql"):
+    try:
+        init_db(app.config["AUTH_DB_PATH"])
+    except SQLAlchemyError:
+        pass
 
 # Flask-WTF CSRF protection: validates a token on every POST/PUT/PATCH/DELETE
 # (form field 'csrf_token' or header 'X-CSRFToken').
@@ -118,7 +147,8 @@ def _security_headers(resp):
 
 UPLOADS_DIR = os.path.join(BASE_DIR, "uploads")
 LOGS_DIR = os.path.join(BASE_DIR, "logs")
-RUNTIME_CONFIG_PATH = os.path.join(BASE_DIR, "runtime_config.json")
+_DEFAULT_RUNTIME_CONFIG_PATH = os.path.join(BASE_DIR, "runtime_config.json")
+RUNTIME_CONFIG_PATH = _DEFAULT_RUNTIME_CONFIG_PATH
 SOURCE_SCRIPT = os.path.join(BASE_DIR, "source_pi.py")
 AGENT_SCRIPT = os.path.join(BASE_DIR, "node_agent.py")
 
@@ -145,7 +175,7 @@ _RE_RX_LOGS_DIR = re.compile(r"(?:,\s*)?\blogs in\s+\S+.*$", re.IGNORECASE)
 class BroadcastOrchestrator:
     def __init__(self):
         self.lock = threading.Lock()
-        self.nodes_cfg = load_nodes_config()
+        self.nodes_cfg = self._load_initial_nodes_cfg()
         self.tx_process = None
         self.status = "idle"  # idle | running | complete | error
         self.phase = "IDLE"
@@ -164,23 +194,177 @@ class BroadcastOrchestrator:
         self.started_at = None
         self.completed_at = None
         self.error_message = None
+        self.current_db_session_id = None
+        self.current_session_uuid = None
+        self._current_db_uri = None
+        self._finalizing = False
+        self._stale_recovery_done = False
+        self._stale_recovery_lock = threading.Lock()
         self.sim_agents = {}  # node_id -> Popen
+        self._attempt_startup_stale_recovery()
+
+    def _attempt_startup_stale_recovery(self, db_uri=None):
+        """Recover orphaned 'running' sessions once (deferred safely if DB was down at boot)."""
+        if self._stale_recovery_done:
+            return 0
+        with self._stale_recovery_lock:
+            if self._stale_recovery_done:
+                return 0
+            try:
+                with app.app_context():
+                    count = recover_stale_running_sessions(db_uri=db_uri)
+                self._stale_recovery_done = True
+                return count
+            except Exception:
+                return 0
 
     def is_running(self):
-        return self.tx_process is not None and self.tx_process.poll() is None
+        with self.lock:
+            return self._finalizing or (
+                self.tx_process is not None and self.tx_process.poll() is None
+            )
+
+    @staticmethod
+    def _load_initial_nodes_cfg():
+        """Load nodes from SQLAlchemy DB inside app context if seeded, else fall back to nodes.json."""
+        try:
+            with app.app_context():
+                db_cfg = load_nodes_from_db()
+            if db_cfg is not None:
+                return db_cfg
+        except SQLAlchemyError:
+            pass
+        return load_nodes_config()
 
     def reload_nodes_cfg(self):
         with self.lock:
-            self.nodes_cfg = load_nodes_config()
+            self.nodes_cfg = self._load_initial_nodes_cfg()
             return self.nodes_cfg
 
-    def update_nodes_cfg(self, new_cfg):
+    def update_nodes_cfg(self, new_cfg, *, updated_by_user_id=None):
         with self.lock:
+            save_nodes_to_db(new_cfg, updated_by_user_id=updated_by_user_id)
             self.nodes_cfg = new_cfg
-            save_nodes_config(new_cfg)
             return self.nodes_cfg
+
+    def _collect_final_participant_snapshots(self, participants):
+        """Fetch one best-effort /logs telemetry snapshot per participant on finalization."""
+        if not participants:
+            return {}
+        snapshots = {}
+
+        def _fetch(item):
+            ed_idx, node = item
+            try:
+                resp = requests.get(_node_url(node, "/logs"), timeout=0.8)
+                if resp.status_code == 200:
+                    return ed_idx, node, resp.json(), None
+                return ed_idx, node, None, f"Participant agent returned HTTP {resp.status_code} during final telemetry collection."
+            except Exception:
+                return ed_idx, node, None, "Participant agent unreachable during final telemetry collection."
+
+        indexed = list(enumerate(participants))
+        with ThreadPoolExecutor(max_workers=min(16, len(indexed))) as pool:
+            for ed_idx, node, data, fetch_err in pool.map(_fetch, indexed):
+                if not data:
+                    snapshots[ed_idx] = {
+                        "reachable": False,
+                        "error": fetch_err or "Participant agent unreachable during final telemetry collection.",
+                    }
+                    continue
+                snapshots[ed_idx] = {
+                    "reachable": True,
+                    "status": data.get("status"),
+                    "telemetry": _parse_node_telemetry(data.get("logs", []), node),
+                }
+        return snapshots
+
+    def _take_finalize_args_locked(
+        self,
+        *,
+        status=None,
+        phase=None,
+        progress=None,
+        error_message=None,
+        extra_log=None,
+        proc_ref=None,
+    ):
+        """Pop pending DB finalization state and enter finalizing mode (caller holds self.lock)."""
+        if self.current_db_session_id is None:
+            return None
+        db_sid = self.current_db_session_id
+        db_uri = self._current_db_uri
+        self.current_db_session_id = None
+        self._finalizing = True
+        return (
+            db_sid,
+            db_uri,
+            dict(
+                status=status if status is not None else self.status,
+                phase=phase if phase is not None else self.phase,
+                progress=progress if progress is not None else self.progress,
+                acks=self.acks,
+                total_acks=self.total_acks,
+                error_message=error_message,
+                extra_log=extra_log,
+                proc_ref=proc_ref,
+                participants=list(self.active_participants),
+            ),
+        )
+
+    def _finalize_db_session(
+        self,
+        db_session_id,
+        db_uri,
+        *,
+        status,
+        phase,
+        progress,
+        acks,
+        total_acks,
+        error_message,
+        extra_log=None,
+        proc_ref=None,
+        participants=(),
+    ):
+        """Persist final BroadcastSession & BroadcastParticipant state safely from any thread."""
+        try:
+            if db_session_id is None:
+                return
+            try:
+                snapshots = self._collect_final_participant_snapshots(participants)
+                with app.app_context():
+                    finalize_broadcast_session(
+                        db_session_id,
+                        status=status,
+                        phase=phase,
+                        progress=progress,
+                        acks=acks,
+                        total_acks=total_acks,
+                        error_message=error_message,
+                        participant_snapshots=snapshots,
+                        db_uri=db_uri,
+                    )
+            except Exception:
+                with self.lock:
+                    self.logs.append("[BRIDGE DB WARNING] Failed to persist final broadcast history record.")
+        finally:
+            with self.lock:
+                if proc_ref is None or self.tx_process is proc_ref:
+                    if proc_ref is not None:
+                        self.status = status
+                        self.phase = phase
+                        self.progress = progress
+                        self.error_message = error_message
+                        self.completed_at = time.time()
+                        if extra_log:
+                            self.logs.append(extra_log)
+                    self._finalizing = False
+                elif self.tx_process is None:
+                    self._finalizing = False
 
     def _tx_reader(self, proc):
+        finalize_args = None
         try:
             for line in iter(proc.stdout.readline, ""):
                 clean = line.rstrip("\r\n")
@@ -197,17 +381,19 @@ class BroadcastOrchestrator:
                         self.progress = max(self.progress, 5)
                     elif m_d := _RE_DL.search(clean):
                         n_idx = int(m_d.group(1))
-                        self.acks = int(m_d.group(2))
-                        self.total_acks = int(m_d.group(3))
+                        self.total_acks = max(0, int(m_d.group(3)))
+                        self.acks = max(0, min(int(m_d.group(2)), self.total_acks))
                         self.phase = "BROADCASTING"
                         k_est = max(self.total_chunks, 4)
                         dl_pct = min(88, int(10 + 78 * ((n_idx + 1) / (k_est * 1.15))))
                         ack_pct = int(90 * (self.acks / max(self.total_acks, 1)))
                         self.progress = max(self.progress, min(95, max(dl_pct, ack_pct)))
                     elif _RE_ACKED.search(clean):
-                        self.acks += 1
-                        if self.total_acks:
+                        if self.total_acks > 0:
+                            self.acks = max(0, min(self.acks + 1, self.total_acks))
                             self.progress = max(self.progress, min(95, int(92 * (self.acks / self.total_acks))))
+                        else:
+                            self.acks = max(0, self.acks + 1)
                     elif "all " in clean and "EDs updated" in clean:
                         self.phase = "FINALIZING"
                         self.progress = max(self.progress, 96)
@@ -215,25 +401,57 @@ class BroadcastOrchestrator:
             rc = proc.wait()
             with self.lock:
                 if self.tx_process is proc:
-                    self.completed_at = time.time()
                     if rc == 0:
-                        self.status = "complete"
-                        self.phase = "COMPLETE"
-                        self.progress = 100
-                        self.error_message = None
+                        fin_status, fin_phase, fin_prog, fin_err, fin_log = (
+                            "complete", "COMPLETE", 100, None, None
+                        )
                     else:
-                        self.status = "error"
-                        self.phase = "ERROR"
-                        self.error_message = f"Transmission failed (exit code {rc})."
-                        self.logs.append(f"[BRIDGE] source_pi.py exited with code {rc}")
+                        fin_status, fin_phase, fin_prog, fin_err, fin_log = (
+                            "error",
+                            "ERROR",
+                            self.progress,
+                            f"Transmission failed (exit code {rc}).",
+                            f"[BRIDGE] source_pi.py exited with code {rc}",
+                        )
+                    finalize_args = self._take_finalize_args_locked(
+                        status=fin_status,
+                        phase=fin_phase,
+                        progress=fin_prog,
+                        error_message=fin_err,
+                        extra_log=fin_log,
+                        proc_ref=proc,
+                    )
+                    if finalize_args is None:
+                        self.completed_at = time.time()
+                        self.status = fin_status
+                        self.phase = fin_phase
+                        self.progress = fin_prog
+                        self.error_message = fin_err
+                        if fin_log:
+                            self.logs.append(fin_log)
+                    else:
+                        self.phase = "FINALIZING"
         except Exception as exc:
             with self.lock:
                 self.logs.append(f"[BRIDGE ERROR] {exc}")
                 if self.tx_process is proc:
-                    self.completed_at = time.time()
-                    self.status = "error"
-                    self.phase = "ERROR"
-                    self.error_message = str(exc)
+                    finalize_args = self._take_finalize_args_locked(
+                        status="error",
+                        phase="ERROR",
+                        progress=self.progress,
+                        error_message=str(exc),
+                        proc_ref=proc,
+                    )
+                    if finalize_args is None:
+                        self.completed_at = time.time()
+                        self.status = "error"
+                        self.phase = "ERROR"
+                        self.error_message = str(exc)
+                    else:
+                        self.phase = "FINALIZING"
+        if finalize_args is not None:
+            db_sid, db_uri, kwargs = finalize_args
+            self._finalize_db_session(db_sid, db_uri, **kwargs)
 
     def start_tx(
         self,
@@ -245,9 +463,40 @@ class BroadcastOrchestrator:
         rx_node,
         initiated_by=None,
         file_bytes=0,
+        runtime_cfg=None,
+        file_sha256=None,
+        db_uri=None,
     ):
+        self._attempt_startup_stale_recovery(db_uri=db_uri)
+        db_session_id = None
+        db_session_uuid = None
+        try:
+            driver = (
+                (runtime_cfg or {}).get("radio", {}).get("driver")
+                or self.nodes_cfg.get("driver", "sim")
+            )
+            db_session_id, db_session_uuid = create_broadcast_session(
+                protocol_session_id=session_id,
+                driver=driver,
+                original_filename=filename,
+                stored_file_path=file_path,
+                file_bytes=file_bytes,
+                file_sha256=file_sha256,
+                radio_config_json=runtime_cfg or {},
+                participants=participants,
+                rx_node=rx_node,
+                initiated_by=initiated_by,
+                db_uri=db_uri,
+            )
+        except Exception:
+            db_session_id = None
+            db_session_uuid = None
+
+        spawn_error = None
         with self.lock:
             self.logs.clear()
+            if db_session_id is None and runtime_cfg is not None:
+                self.logs.append("[BRIDGE DB WARNING] Failed to persist broadcast session start.")
             self.status = "running"
             self.phase = "STARTING"
             self.progress = 2
@@ -279,6 +528,9 @@ class BroadcastOrchestrator:
             self.started_at = time.time()
             self.completed_at = None
             self.error_message = None
+            self.current_db_session_id = db_session_id
+            self.current_session_uuid = db_session_uuid
+            self._current_db_uri = db_uri
 
             cmd = [
                 sys.executable,
@@ -295,19 +547,58 @@ class BroadcastOrchestrator:
                 "--logs",
                 LOGS_DIR,
             ]
-            proc = subprocess.Popen(
-                cmd,
-                cwd=BASE_DIR,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                bufsize=1,
-            )
-            self.tx_process = proc
-            t = threading.Thread(target=self._tx_reader, args=(proc,), daemon=True)
-            t.start()
+            try:
+                proc = subprocess.Popen(
+                    cmd,
+                    cwd=BASE_DIR,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    bufsize=1,
+                )
+                self.tx_process = proc
+                t = threading.Thread(target=self._tx_reader, args=(proc,), daemon=True)
+                t.start()
+            except Exception as exc:
+                spawn_error = exc
+                self.tx_process = None
+                self.status = "error"
+                self.phase = "ERROR"
+                self.progress = 0
+                self.completed_at = time.time()
+                self.error_message = "Failed to start broadcast transmitter."
+                self.logs.append(f"[BRIDGE ERROR] Failed to start transmitter: {type(exc).__name__}")
+                self.current_db_session_id = None
+                self.current_session_uuid = None
+                self._current_db_uri = None
+                self._finalizing = False
+
+        if spawn_error is not None:
+            for node in participants:
+                try:
+                    requests.post(_node_url(node, "/stop"), timeout=1.0)
+                except Exception:
+                    pass
+            if db_session_id is not None:
+                try:
+                    with app.app_context():
+                        finalize_broadcast_session(
+                            db_session_id,
+                            status="error",
+                            phase="ERROR",
+                            progress=0,
+                            acks=0,
+                            total_acks=len(participants),
+                            error_message="Failed to start broadcast transmitter.",
+                            participant_snapshots=None,
+                            db_uri=db_uri,
+                        )
+                except Exception:
+                    pass
+            raise RuntimeError("Failed to start broadcast transmitter.") from spawn_error
 
     def stop_all_sessions(self):
+        finalize_args = None
         with self.lock:
             proc = self.tx_process
             if proc is not None and proc.poll() is None:
@@ -322,6 +613,11 @@ class BroadcastOrchestrator:
                 self.status = "idle"
                 self.phase = "STOPPED"
                 self.completed_at = time.time()
+                finalize_args = self._take_finalize_args_locked(
+                    status="stopped",
+                    phase="STOPPED",
+                    error_message="Broadcast stopped by user.",
+                )
             participants = list(self.active_participants) or list(self.nodes_cfg.get("nodes", []))
 
         for node in participants:
@@ -329,6 +625,10 @@ class BroadcastOrchestrator:
                 requests.post(f"http://{node['host']}:{node['port']}/stop", timeout=1.5)
             except Exception:
                 pass
+
+        if finalize_args is not None:
+            db_sid, db_uri, kwargs = finalize_args
+            self._finalize_db_session(db_sid, db_uri, **kwargs)
 
     def start_sim_agents(self):
         self.stop_sim_agents()
@@ -918,7 +1218,8 @@ def api_update_nodes():
     }
     if nodes_changed and ORCH.sim_agents_running():
         ORCH.stop_sim_agents()
-    ORCH.update_nodes_cfg(updated)
+    actor = current_user()
+    ORCH.update_nodes_cfg(updated, updated_by_user_id=actor["id"] if actor else None)
     return jsonify({"status": "saved", **updated}), 200
 
 
@@ -929,10 +1230,11 @@ def api_sim_start():
         return jsonify({
             "error": "Cannot start or restart simulation nodes while a broadcast is in progress."
         }), 409
-    # Switch nodes.json driver to sim and start local agents for enabled nodes only
+    # Switch driver to sim in persistent store and start local agents for enabled nodes only
     cfg = copy.deepcopy(ORCH.nodes_cfg)
     cfg["driver"] = "sim"
-    ORCH.update_nodes_cfg(cfg)
+    actor = current_user()
+    ORCH.update_nodes_cfg(cfg, updated_by_user_id=actor["id"] if actor else None)
     try:
         ORCH.start_sim_agents()
     except ValueError as exc:
@@ -969,23 +1271,58 @@ def api_preview():
     return jsonify(preview_schedule(cfg, file_bytes=file_bytes)), 200
 
 
+@app.get("/api/config")
+@role_required("admin")
+def api_admin_get_config():
+    cfg = _load_admin_runtime_config()
+    return jsonify({
+        "config": _extract_flat_radio_config(cfg),
+        "radio_profile": _summarize_radio_profile(cfg),
+        "preview": preview_schedule(cfg, file_bytes=5120),
+    }), 200
+
+
+@app.route("/api/config", methods=["POST", "PUT"])
+@role_required("admin")
+def api_admin_save_config():
+    if ORCH.is_running():
+        return jsonify({"error": "Cannot modify LoRa configuration while a broadcast is in progress."}), 409
+    body = request.get_json(silent=True)
+    new_cfg, sched, err = _validate_and_build_source_config(body)
+    if err:
+        return jsonify({"error": err}), 400
+    actor = current_user()
+    save_radio_config_to_db(new_cfg, updated_by_user_id=actor["id"] if actor else None)
+    return jsonify({
+        "status": "saved",
+        "config": _extract_flat_radio_config(new_cfg),
+        "radio_profile": _summarize_radio_profile(new_cfg),
+        "preview": sched,
+    }), 200
+
+
 _CHANNEL_TO_BAND = {ch: band for band, ch in BAND_CHANNELS.items()}
 RFC5053_MAX_K = 8192
 
 
 def _load_admin_runtime_config():
-    """Load the active Admin-configured nested LoRa/D2D config (never client-supplied)."""
+    """Load the active LoRa/D2D config from SystemSetting (DB) with safe JSON fallback."""
     cfg = copy.deepcopy(BASE_CONFIG)
-    if os.path.exists(RUNTIME_CONFIG_PATH):
+    saved = None
+    try:
+        saved = load_radio_config_from_db()
+    except SQLAlchemyError:
+        saved = None
+    if saved is None and os.path.exists(RUNTIME_CONFIG_PATH):
         try:
             with open(RUNTIME_CONFIG_PATH, "r", encoding="utf-8") as f:
                 saved = json.load(f)
-            if isinstance(saved, dict):
-                for section in ("protocol", "radio", "airtime_model", "energy", "sim"):
-                    if isinstance(saved.get(section), dict):
-                        cfg[section].update(saved[section])
         except Exception:
-            pass
+            saved = None
+    if isinstance(saved, dict):
+        for section in ("protocol", "radio", "airtime_model", "energy", "sim"):
+            if isinstance(saved.get(section), dict):
+                cfg[section].update(saved[section])
     cfg["radio"]["driver"] = ORCH.nodes_cfg.get("driver", cfg["radio"].get("driver", "sim"))
     return cfg
 
@@ -1124,11 +1461,19 @@ def _launch_broadcast(
             )
         }), 400
 
+    try:
+        save_radio_config_to_db(
+            runtime_cfg,
+            updated_by_user_id=initiated_by["id"] if initiated_by else None,
+        )
+    except SQLAlchemyError:
+        pass
     with open(RUNTIME_CONFIG_PATH, "w", encoding="utf-8") as f:
         json.dump(runtime_cfg, f, indent=2)
 
     # Sync configuration and launch listeners on all participating nodes BEFORE source starts
     synced_nodes = []
+    effective_participants = []
     for ed_idx, node in enumerate(participants):
         is_rx = node["role"] == "receiver"
         node_drop_dl = (
@@ -1141,6 +1486,11 @@ def _launch_broadcast(
             if node.get("drop_d2d") is not None
             else (drop_d2d if is_rx else 0.0)
         )
+        effective_participants.append({
+            **node,
+            "drop_dl": node_drop_dl,
+            "drop_d2d": node_drop_d2d,
+        })
         payload = {
             "config": runtime_cfg,
             "ed_index": ed_idx,
@@ -1174,16 +1524,26 @@ def _launch_broadcast(
 
     session_id = random.randrange(256)
     total_chunks = max(math.ceil(max(file_size, 1) / b), 4)
-    ORCH.start_tx(
-        upload_path,
-        safe_name,
-        session_id,
-        total_chunks,
-        participants,
-        rx_node,
-        initiated_by=initiated_by,
-        file_bytes=file_size,
-    )
+    file_sha256 = compute_file_sha256(upload_path)
+    custom_auth_db = app.config.get("AUTH_DB_PATH")
+    db_uri_override = custom_auth_db if custom_auth_db and custom_auth_db != USERS_DB_PATH else None
+    try:
+        ORCH.start_tx(
+            upload_path,
+            safe_name,
+            session_id,
+            total_chunks,
+            effective_participants,
+            rx_node,
+            initiated_by=initiated_by,
+            file_bytes=file_size,
+            runtime_cfg=runtime_cfg,
+            file_sha256=file_sha256,
+            db_uri=db_uri_override,
+        )
+    except Exception:
+        _cleanup_upload()
+        return jsonify({"error": "Failed to start broadcast transmitter."}), 500
 
     return jsonify({
         "status": "started",
@@ -1300,7 +1660,10 @@ def _validate_and_build_source_config(body):
         return None, None, f"Invalid freq_band '{freq_band}'. Allowed: {', '.join(BAND_CHANNELS)}."
 
     try:
-        tx_power = int(body.get("tx_power", flat["tx_power"]))
+        raw_pwr = body.get("tx_power", flat["tx_power"])
+        if isinstance(raw_pwr, bool):
+            raise ValueError("bool")
+        tx_power = int(raw_pwr)
     except (TypeError, ValueError):
         return None, None, "tx_power must be an integer."
     if tx_power not in POWER_MAP:
@@ -1311,14 +1674,20 @@ def _validate_and_build_source_config(body):
         return None, None, f"Invalid air_rate '{air_rate_raw}'. Allowed: {', '.join(AIR_RATE_STR)}."
 
     try:
-        duty_cycle = float(body.get("duty_cycle", flat["duty_cycle"]))
+        raw_dc = body.get("duty_cycle", flat["duty_cycle"])
+        if isinstance(raw_dc, bool):
+            raise ValueError("bool")
+        duty_cycle = float(raw_dc)
     except (TypeError, ValueError):
         return None, None, "duty_cycle must be a number."
     if not (0.5 <= duty_cycle <= 100.0):
         return None, None, "duty_cycle must be between 0.5 and 100.0%."
 
     try:
-        chunk_size = int(body.get("chunk_size", flat["chunk_size"]))
+        raw_cs = body.get("chunk_size", flat["chunk_size"])
+        if isinstance(raw_cs, bool):
+            raise ValueError("bool")
+        chunk_size = int(raw_cs)
     except (TypeError, ValueError):
         return None, None, "chunk_size must be an integer."
     if not (16 <= chunk_size <= 240):
@@ -1329,14 +1698,20 @@ def _validate_and_build_source_config(body):
         return None, None, "mode must be 'd2d' or 'ack'."
 
     try:
-        sf_d2d = int(body.get("sf_d2d", flat["sf_d2d"]))
+        raw_sf_d2d = body.get("sf_d2d", flat["sf_d2d"])
+        if isinstance(raw_sf_d2d, bool):
+            raise ValueError("bool")
+        sf_d2d = int(raw_sf_d2d)
     except (TypeError, ValueError):
         return None, None, "sf_d2d must be an integer."
     if not (7 <= sf_d2d <= 12):
         return None, None, "sf_d2d must be between 7 and 12."
 
     try:
-        initial_sf = int(body.get("initial_sf", flat["initial_sf"]))
+        raw_init_sf = body.get("initial_sf", flat["initial_sf"])
+        if isinstance(raw_init_sf, bool):
+            raise ValueError("bool")
+        initial_sf = int(raw_init_sf)
     except (TypeError, ValueError):
         return None, None, "initial_sf must be an integer."
     if not (7 <= initial_sf <= 12):
@@ -1401,8 +1776,11 @@ def api_source_save_config():
     new_cfg, sched, err = _validate_and_build_source_config(body)
     if err:
         return jsonify({"error": err}), 400
-    with open(RUNTIME_CONFIG_PATH, "w", encoding="utf-8") as f:
-        json.dump(new_cfg, f, indent=2)
+    actor = current_user()
+    save_radio_config_to_db(new_cfg, updated_by_user_id=actor["id"] if actor else None)
+    if RUNTIME_CONFIG_PATH != _DEFAULT_RUNTIME_CONFIG_PATH:
+        with open(RUNTIME_CONFIG_PATH, "w", encoding="utf-8") as f:
+            json.dump(new_cfg, f, indent=2)
     return jsonify({
         "status": "saved",
         "config": _extract_flat_radio_config(new_cfg),
@@ -2029,6 +2407,140 @@ def api_download():
     return _proxy_receiver_download(rx_node, expose_node_addr=True)
 
 
+def _parse_history_query_args():
+    """Parse pagination and status/date filter query parameters safely."""
+    status = request.args.get("status")
+    date_from = request.args.get("date_from")
+    date_to = request.args.get("date_to")
+    try:
+        page = int(request.args.get("page", 1))
+        per_page = int(request.args.get("per_page", 10))
+    except (TypeError, ValueError):
+        return None, "page and per_page must be valid integers."
+    if page < 1 or not (1 <= per_page <= 50):
+        return None, "page must be >= 1 and per_page must be between 1 and 50."
+    return {
+        "status": status,
+        "date_from": date_from,
+        "date_to": date_to,
+        "page": page,
+        "per_page": per_page,
+    }, None
+
+
+def _active_history_db_uri():
+    custom_auth_db = app.config.get("AUTH_DB_PATH")
+    db_uri = custom_auth_db if custom_auth_db and custom_auth_db != USERS_DB_PATH else None
+    ORCH._attempt_startup_stale_recovery(db_uri=db_uri)
+    return db_uri
+
+
+@app.get("/api/admin/history")
+@role_required("admin")
+def api_admin_history():
+    q, err = _parse_history_query_args()
+    if err:
+        return jsonify({"error": err}), 400
+    try:
+        payload = list_broadcast_history(
+            role_scope="admin",
+            db_uri=_active_history_db_uri(),
+            **q,
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(payload), 200
+
+
+@app.get("/api/admin/history/<session_uuid>")
+@role_required("admin")
+def api_admin_history_detail(session_uuid):
+    item = get_broadcast_history_detail(
+        session_uuid,
+        role_scope="admin",
+        db_uri=_active_history_db_uri(),
+    )
+    if item is None:
+        return jsonify({"error": "Broadcast session not found."}), 404
+    return jsonify({"session": item}), 200
+
+
+@app.get("/api/source/history")
+@role_required("source")
+def api_source_history():
+    q, err = _parse_history_query_args()
+    if err:
+        return jsonify({"error": err}), 400
+    user = current_user()
+    try:
+        payload = list_broadcast_history(
+            role_scope="source",
+            user_id=user["id"],
+            db_uri=_active_history_db_uri(),
+            **q,
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(payload), 200
+
+
+@app.get("/api/source/history/<session_uuid>")
+@role_required("source")
+def api_source_history_detail(session_uuid):
+    user = current_user()
+    item = get_broadcast_history_detail(
+        session_uuid,
+        role_scope="source",
+        user_id=user["id"],
+        db_uri=_active_history_db_uri(),
+    )
+    if item is None:
+        return jsonify({"error": "Broadcast session not found."}), 404
+    return jsonify({"session": item}), 200
+
+
+@app.get("/api/receiver/history")
+@role_required("receiver")
+def api_receiver_history():
+    q, err = _parse_history_query_args()
+    if err:
+        return jsonify({"error": err}), 400
+    rx_node, _enabled_rxs, rx_err, status_code = _resolve_receiver_for_portal(
+        request.args.get("receiver_id")
+    )
+    if rx_err:
+        return jsonify({"error": rx_err}), status_code
+    try:
+        payload = list_broadcast_history(
+            role_scope="receiver",
+            receiver_node_id=int(rx_node["id"]),
+            db_uri=_active_history_db_uri(),
+            **q,
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(payload), 200
+
+
+@app.get("/api/receiver/history/<session_uuid>")
+@role_required("receiver")
+def api_receiver_history_detail(session_uuid):
+    rx_node, _enabled_rxs, rx_err, status_code = _resolve_receiver_for_portal(
+        request.args.get("receiver_id")
+    )
+    if rx_err:
+        return jsonify({"error": rx_err}), status_code
+    item = get_broadcast_history_detail(
+        session_uuid,
+        role_scope="receiver",
+        receiver_node_id=int(rx_node["id"]),
+        db_uri=_active_history_db_uri(),
+    )
+    if item is None:
+        return jsonify({"error": "Broadcast session not found."}), 404
+    return jsonify({"session": item}), 200
+
+
 DEMO_SANDBOX = DemoSandboxManager()
 DEMO_MAX_UPLOAD_BYTES = 256 * 1024  # 256 KB cap for simulated demo uploads
 
@@ -2152,6 +2664,26 @@ def api_demo_preview():
     info = preview_schedule(cfg, file_bytes=file_bytes)
     info["demo_mode"] = True
     return jsonify(info), 200
+
+
+@app.get("/api/demo/config")
+@demo_role_required("admin")
+def api_demo_admin_get_config():
+    return jsonify(DEMO_SANDBOX.get_source_config(_demo_sid())), 200
+
+
+@app.route("/api/demo/config", methods=["POST", "PUT"])
+@demo_role_required("admin")
+def api_demo_admin_save_config():
+    if DEMO_SANDBOX.is_running(_demo_sid()):
+        return jsonify({"error": "Cannot modify LoRa configuration while a broadcast is in progress."}), 409
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "Invalid JSON request body."}), 400
+    payload, err = DEMO_SANDBOX.save_source_config(_demo_sid(), body)
+    if err:
+        return jsonify({"error": err}), 400
+    return jsonify(payload), 200
 
 
 @app.post("/api/demo/broadcast")
@@ -2300,6 +2832,72 @@ def api_demo_receiver_download():
             "X-LoRaMesh-Demo-Simulated": "true",
         },
     )
+
+
+@app.get("/api/demo/admin/history")
+@demo_role_required("admin")
+def api_demo_admin_history():
+    q, err = _parse_history_query_args()
+    if err:
+        return jsonify({"error": err}), 400
+    return jsonify(
+        DEMO_SANDBOX.list_history(
+            _demo_sid(), role_scope="admin", status=q["status"], page=q["page"], per_page=q["per_page"]
+        )
+    ), 200
+
+
+@app.get("/api/demo/admin/history/<session_uuid>")
+@demo_role_required("admin")
+def api_demo_admin_history_detail(session_uuid):
+    item = DEMO_SANDBOX.get_history_detail(_demo_sid(), session_uuid, role_scope="admin")
+    if item is None:
+        return jsonify({"error": "Broadcast session not found."}), 404
+    return jsonify({"session": item, "demo_mode": True}), 200
+
+
+@app.get("/api/demo/source/history")
+@demo_role_required("source")
+def api_demo_source_history():
+    q, err = _parse_history_query_args()
+    if err:
+        return jsonify({"error": err}), 400
+    return jsonify(
+        DEMO_SANDBOX.list_history(
+            _demo_sid(), role_scope="source", status=q["status"], page=q["page"], per_page=q["per_page"]
+        )
+    ), 200
+
+
+@app.get("/api/demo/source/history/<session_uuid>")
+@demo_role_required("source")
+def api_demo_source_history_detail(session_uuid):
+    item = DEMO_SANDBOX.get_history_detail(_demo_sid(), session_uuid, role_scope="source")
+    if item is None:
+        return jsonify({"error": "Broadcast session not found."}), 404
+    return jsonify({"session": item, "demo_mode": True}), 200
+
+
+@app.get("/api/demo/receiver/history")
+@demo_role_required("receiver")
+def api_demo_receiver_history():
+    q, err = _parse_history_query_args()
+    if err:
+        return jsonify({"error": err}), 400
+    return jsonify(
+        DEMO_SANDBOX.list_history(
+            _demo_sid(), role_scope="receiver", status=q["status"], page=q["page"], per_page=q["per_page"]
+        )
+    ), 200
+
+
+@app.get("/api/demo/receiver/history/<session_uuid>")
+@demo_role_required("receiver")
+def api_demo_receiver_history_detail(session_uuid):
+    item = DEMO_SANDBOX.get_history_detail(_demo_sid(), session_uuid, role_scope="receiver")
+    if item is None:
+        return jsonify({"error": "Broadcast session not found."}), 404
+    return jsonify({"session": item, "demo_mode": True}), 200
 
 
 def main():
