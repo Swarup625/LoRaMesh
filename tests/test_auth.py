@@ -405,7 +405,13 @@ class TestRBAC(AuthTestBase):
             self.assertTrue(tok)
             admin_only = [
                 r for r in self.protected_rules()
-                if r.endpoint not in ("source_portal", "receiver_portal", "api_me")
+                if r.endpoint not in (
+                    "source_portal",
+                    "receiver_portal",
+                    "api_me",
+                    "api_profile",
+                    "api_profile_change_password",
+                )
                 and not r.rule.startswith("/api/source/")
                 and not r.rule.startswith("/api/receiver/")
             ]

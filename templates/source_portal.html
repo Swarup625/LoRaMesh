@@ -875,6 +875,17 @@
               <span class="nav-label">Logs</span>
             </button>
           </div>
+
+          <div class="nav-group">
+            <span class="nav-group-label">Account</span>
+            <button type="button" class="nav-tab" data-section="profile" title="Profile" onclick="switchSection('profile')">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
+              <span class="nav-label">Profile</span>
+            </button>
+          </div>
         </nav>
       </div>
 
@@ -1201,6 +1212,76 @@
             <pre id="sourceLogOutput" class="log-box">Waiting for broadcast...</pre>
           </section>
         </div>
+
+        <!-- 7. Profile -->
+        <div id="panel-profile" class="dash-panel">
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:16px;">
+            <section class="card" id="profileInfoSection">
+              <div class="card-header">
+                <div>
+                  <h2>My Profile</h2>
+                  <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">
+                    Authenticated account details for your Source session
+                  </div>
+                </div>
+                <span id="profileLoadingNote" style="font-size:0.78rem; color:var(--muted);">Loading...</span>
+              </div>
+              <div id="profileDemoBanner" class="alert-box" style="display:{{ 'block' if is_demo else 'none' }}; margin-bottom:12px; background:rgba(245,158,11,0.12); border-color:rgba(245,158,11,0.45); color:#fcd34d;">
+                Demo Mode &mdash; Simulated Account. Password changes here are simulated in memory only and never modify PostgreSQL or real accounts.
+              </div>
+              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px;">
+                <div class="field">
+                  <label>Username</label>
+                  <div id="profileUsername" style="font-weight:700; font-size:0.95rem;">{{ current_user.username if current_user else '--' }}</div>
+                </div>
+                <div class="field">
+                  <label>Role</label>
+                  <div><span id="profileRole" class="pill">{{ current_user.role|upper if current_user else '--' }}</span></div>
+                </div>
+                <div class="field">
+                  <label>Account Status</label>
+                  <div><span id="profileStatus" class="pill ok">Active</span></div>
+                </div>
+                <div class="field">
+                  <label>Account Created</label>
+                  <div id="profileCreatedAt" style="font-family:var(--mono); font-size:0.8rem; color:var(--muted);">--</div>
+                </div>
+              </div>
+            </section>
+
+            <section class="card" id="profilePasswordSection">
+              <div class="card-header">
+                <div>
+                  <h2>Change Password</h2>
+                  <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">
+                    {{ 'Simulate a password update inside this isolated demo session' if is_demo else 'Update your password and invalidate existing authenticated sessions' }}
+                  </div>
+                </div>
+              </div>
+              <form id="profilePasswordForm" onsubmit="submitProfilePasswordChange(event)" style="display:flex; flex-direction:column; gap:12px;">
+                <div class="field">
+                  <label for="profileCurrentPw">Current Password</label>
+                  <input id="profileCurrentPw" type="password" autocomplete="current-password" required placeholder="Enter current password" />
+                </div>
+                <div class="field">
+                  <label for="profileNewPw">New Password (min 8 characters)</label>
+                  <input id="profileNewPw" type="password" minlength="8" autocomplete="new-password" required placeholder="Minimum 8 characters" />
+                </div>
+                <div class="field">
+                  <label for="profileConfirmPw">Confirm New Password</label>
+                  <input id="profileConfirmPw" type="password" minlength="8" autocomplete="new-password" required placeholder="Re-enter new password" />
+                </div>
+                <div id="profilePwError" class="alert-box"></div>
+                <div id="profilePwSuccess" class="alert-box ok"></div>
+                <div>
+                  <button id="profilePwBtn" type="submit" class="btn btn-primary">
+                    {{ 'Simulate Password Change' if is_demo else 'Update Password' }}
+                  </button>
+                </div>
+              </form>
+            </section>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -1218,7 +1299,7 @@
       return _origFetch(input, init);
     };
 
-    const VALID_SECTIONS = ['dashboard', 'transfer', 'receivers', 'config', 'status', 'logs'];
+    const VALID_SECTIONS = ['dashboard', 'transfer', 'receivers', 'config', 'status', 'logs', 'profile'];
     let receiversData = [];
     let radioProfile = null;
     let txReady = false;
@@ -1282,6 +1363,7 @@
       if (section === 'receivers') fetchReceivers();
       if (section === 'config') fetchSourceConfig();
       if (section === 'status' || section === 'logs') pollStatus();
+      if (section === 'profile') fetchProfile();
     }
 
     function showError(msg) {
@@ -1725,8 +1807,127 @@
       }
     }
 
+    function showProfileFeedback(errMsg, okMsg) {
+      const errEl = document.getElementById('profilePwError');
+      const okEl = document.getElementById('profilePwSuccess');
+      if (errEl) {
+        errEl.textContent = errMsg || '';
+        errEl.classList.toggle('visible', Boolean(errMsg));
+      }
+      if (okEl) {
+        okEl.textContent = okMsg || '';
+        okEl.classList.toggle('visible', Boolean(okMsg));
+      }
+    }
+
+    async function fetchProfile() {
+      const noteEl = document.getElementById('profileLoadingNote');
+      if (noteEl) noteEl.textContent = 'Loading...';
+      try {
+        const res = await fetch('/api/profile');
+        if (res.status === 401 || res.status === 403) {
+          window.location.href = '/login';
+          return;
+        }
+        if (!res.ok) {
+          if (noteEl) noteEl.textContent = 'Unavailable';
+          return;
+        }
+        const data = await res.json();
+        const p = data.profile || {};
+        const uEl = document.getElementById('profileUsername');
+        const rEl = document.getElementById('profileRole');
+        const sEl = document.getElementById('profileStatus');
+        const cEl = document.getElementById('profileCreatedAt');
+        if (uEl && p.username) uEl.textContent = p.username;
+        if (rEl && p.role) rEl.textContent = String(p.role).toUpperCase();
+        if (sEl) {
+          const active = p.is_active !== false;
+          sEl.className = 'pill ' + (active ? 'ok' : 'err');
+          sEl.textContent = p.demo_mode ? 'Simulated Active' : (active ? 'Active' : 'Disabled');
+        }
+        if (cEl) {
+          cEl.textContent = p.created_at ? new Date(p.created_at).toLocaleString() : '--';
+        }
+        if (noteEl) noteEl.textContent = p.demo_mode ? 'Simulated Session' : 'Synced';
+      } catch (e) {
+        if (noteEl) noteEl.textContent = 'Unavailable';
+      }
+    }
+
+    async function submitProfilePasswordChange(e) {
+      e.preventDefault();
+      showProfileFeedback('', '');
+      const curEl = document.getElementById('profileCurrentPw');
+      const newEl = document.getElementById('profileNewPw');
+      const confEl = document.getElementById('profileConfirmPw');
+      const btn = document.getElementById('profilePwBtn');
+      const current_password = curEl ? curEl.value : '';
+      const new_password = newEl ? newEl.value : '';
+      const confirm_password = confEl ? confEl.value : '';
+
+      if (!current_password) {
+        showProfileFeedback('Current password is required.', '');
+        return;
+      }
+      if (new_password.length < 8) {
+        showProfileFeedback('New password must be at least 8 characters.', '');
+        return;
+      }
+      if (new_password === current_password) {
+        showProfileFeedback('New password must be different from your current password.', '');
+        return;
+      }
+      if (new_password !== confirm_password) {
+        showProfileFeedback('New password and confirmation do not match.', '');
+        return;
+      }
+
+      const defaultLabel = btn ? btn.textContent : 'Update Password';
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Updating...';
+      }
+      let redirecting = false;
+      try {
+        const res = await fetch('/api/profile/password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ current_password, new_password, confirm_password }),
+        });
+        if (res.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showProfileFeedback(data.error || `Failed to update password (HTTP ${res.status}).`, '');
+          return;
+        }
+        if (curEl) curEl.value = '';
+        if (newEl) newEl.value = '';
+        if (confEl) confEl.value = '';
+        showProfileFeedback('', data.message || 'Password changed successfully.');
+        if (data.reauth_required) {
+          redirecting = true;
+          setTimeout(() => {
+            window.location.href = data.redirect || '/login';
+          }, 1200);
+        } else {
+          fetchProfile();
+        }
+      } catch (err) {
+        showProfileFeedback('Failed to update password: ' + err.message, '');
+      } finally {
+        if (btn && !redirecting) {
+          btn.disabled = false;
+          btn.textContent = defaultLabel;
+        }
+      }
+    }
+
     async function refreshAllSource() {
-      await Promise.all([fetchReceivers(), fetchSourceConfig(), pollStatus(), fetchSourceHistory(1)]);
+      await Promise.all([fetchReceivers(), fetchSourceConfig(), pollStatus(), fetchSourceHistory(1), fetchProfile()]);
     }
 
     document.addEventListener('keydown', e => {

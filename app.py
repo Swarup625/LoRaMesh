@@ -43,14 +43,17 @@ from werkzeug.utils import secure_filename
 from auth import (
     AccountConstraintError,
     DuplicateUserError,
+    InvalidPasswordError,
     ROLE_HOME,
     USERS_DB_PATH,
     VALID_ROLES,
     authenticate_user,
+    change_own_password,
     create_managed_user,
     current_user,
     demo_role_required,
     get_or_create_secret_key,
+    get_user_record,
     has_admin,
     init_db,
     is_demo_user,
@@ -912,6 +915,62 @@ def logout():
 @login_required
 def api_me():
     return jsonify(current_user()), 200
+
+
+@app.get("/api/profile")
+@role_required("admin", "source", "receiver")
+def api_profile():
+    user = current_user()
+    rec = get_user_record(user["id"], db_path=app.config["AUTH_DB_PATH"])
+    if rec is None:
+        return jsonify({"error": "User account not found."}), 404
+    return jsonify({
+        "profile": {
+            **rec,
+            "portal": ROLE_HOME.get(rec["role"], "/"),
+            "demo_mode": False,
+        }
+    }), 200
+
+
+@app.route("/api/profile/password", methods=["POST", "PUT"])
+@role_required("admin", "source", "receiver")
+def api_profile_change_password():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "Invalid JSON request body."}), 400
+
+    user = current_user()
+    current_pw = body.get("current_password")
+    new_pw = body.get("new_password")
+    confirm_pw = (
+        body["confirm_password"]
+        if "confirm_password" in body
+        else body.get("password_confirm")
+    )
+
+    try:
+        change_own_password(
+            user["id"],
+            current_password=current_pw,
+            new_password=new_pw,
+            password_confirm=confirm_pw,
+            db_path=app.config["AUTH_DB_PATH"],
+        )
+    except LookupError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except (InvalidPasswordError, ValueError) as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    # Revoke the active session immediately; all other sessions for this user are
+    # also invalidated on their next request because pw_ver no longer matches.
+    logout_user_session()
+    return jsonify({
+        "status": "password_changed",
+        "reauth_required": True,
+        "redirect": url_for("login"),
+        "message": "Password changed successfully. Please sign in again with your new password.",
+    }), 200
 
 
 @app.get("/admin")
@@ -2556,6 +2615,46 @@ def _read_demo_upload_bounded(uploaded):
 def _demo_sid():
     user = current_user() or {}
     return user.get("demo_sid", "default")
+
+
+@app.get("/api/demo/profile")
+@demo_role_required("admin", "source", "receiver")
+def api_demo_profile():
+    user = current_user()
+    return jsonify({
+        "profile": DEMO_SANDBOX.get_profile(_demo_sid(), user["role"]),
+        "demo_mode": True,
+    }), 200
+
+
+@app.route("/api/demo/profile/password", methods=["POST", "PUT"])
+@demo_role_required("admin", "source", "receiver")
+def api_demo_profile_change_password():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "Invalid JSON request body."}), 400
+
+    user = current_user()
+    current_pw = body.get("current_password")
+    new_pw = body.get("new_password")
+    confirm_pw = (
+        body["confirm_password"]
+        if "confirm_password" in body
+        else body.get("password_confirm")
+    )
+    try:
+        payload = DEMO_SANDBOX.change_profile_password(
+            _demo_sid(),
+            user["role"],
+            current_password=current_pw,
+            new_password=new_pw,
+            password_confirm=confirm_pw,
+        )
+    except LookupError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except (InvalidPasswordError, ValueError) as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(payload), 200
 
 
 @app.get("/api/demo/admin/users")

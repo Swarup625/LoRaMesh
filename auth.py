@@ -12,6 +12,7 @@ Provides:
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from functools import wraps
+import hashlib
 import html
 import os
 import secrets
@@ -140,6 +141,10 @@ class AccountConstraintError(ValueError):
     """Raised when an operation violates self-protection or last-admin rules."""
 
 
+class InvalidPasswordError(ValueError):
+    """Raised when current-password verification fails during self-service password change."""
+
+
 def _validate_username(username):
     clean_user = (username or "").strip()
     if len(clean_user) < 3:
@@ -151,9 +156,14 @@ def _validate_username(username):
     return clean_user
 
 
+MAX_PASSWORD_LENGTH = 256
+
+
 def _validate_password(password, password_confirm=None):
     if not isinstance(password, str) or len(password) < 8:
         raise ValueError("Password must be at least 8 characters.")
+    if len(password) > MAX_PASSWORD_LENGTH:
+        raise ValueError(f"Password must be at most {MAX_PASSWORD_LENGTH} characters.")
     if password_confirm is not None and password != password_confirm:
         raise ValueError("Password confirmation does not match.")
 
@@ -328,6 +338,51 @@ def update_managed_user(
             raise
 
 
+def _password_session_version(password_hash):
+    """Return a non-secret 24-hex digest bound to a user's current password hash."""
+    return hashlib.sha256(b"loramesh-pw-ver:" + str(password_hash or "").encode("utf-8")).hexdigest()[:24]
+
+
+def change_own_password(
+    user_id,
+    current_password,
+    new_password,
+    password_confirm=None,
+    db_path=USERS_DB_PATH,
+):
+    """Verify current_password and update the authenticated user's own password hash and updated_at."""
+    if not isinstance(current_password, str) or not current_password:
+        raise InvalidPasswordError("Current password is required.")
+    if len(current_password) > MAX_PASSWORD_LENGTH:
+        raise InvalidPasswordError(f"Current password must be at most {MAX_PASSWORD_LENGTH} characters.")
+    if password_confirm is None:
+        raise ValueError("Password confirmation is required.")
+    _validate_password(new_password, password_confirm=password_confirm)
+    if new_password == current_password:
+        raise ValueError("New password must be different from your current password.")
+
+    with _auth_session(db_path) as sess:
+        is_pg = sess.bind is not None and sess.bind.dialect.name == "postgresql"
+        try:
+            stmt = select(User).where(User.id == user_id)
+            if is_pg:
+                stmt = stmt.with_for_update()
+            user = sess.execute(stmt).scalar_one_or_none()
+            if user is None or not user.is_active:
+                raise LookupError("Active user account not found.")
+            if not check_password_hash(user.password_hash, current_password):
+                raise InvalidPasswordError("Current password is incorrect.")
+
+            user.password_hash = generate_password_hash(new_password)
+            user.updated_at = datetime.now(timezone.utc)
+            sess.commit()
+            sess.refresh(user)
+            return _public_user_dict(user)
+        except Exception:
+            sess.rollback()
+            raise
+
+
 def authenticate_user(username, password, db_path=USERS_DB_PATH):
     """Verify username and password against stored hash. Returns user dict or None."""
     clean_user = (username or "").strip()
@@ -354,22 +409,29 @@ def authenticate_user(username, password, db_path=USERS_DB_PATH):
     }
 
 
-def get_user_by_id(user_id, db_path=USERS_DB_PATH):
-    """Fetch an active user by ID."""
+def _get_user_auth_state(user_id, db_path=USERS_DB_PATH):
+    """Fetch active user public dict and non-secret password version digest."""
     if user_id is None:
-        return None
+        return None, None
     with _auth_session(db_path) as sess:
         row = sess.execute(
-            select(User.id, User.username, User.role, User.is_active)
+            select(User.id, User.username, User.role, User.is_active, User.password_hash)
             .where(User.id == user_id)
         ).first()
     if not row or not row.is_active:
-        return None
-    return {
+        return None, None
+    user_dict = {
         "id": row.id,
         "username": row.username,
         "role": row.role,
     }
+    return user_dict, _password_session_version(row.password_hash)
+
+
+def get_user_by_id(user_id, db_path=USERS_DB_PATH):
+    """Fetch an active user by ID."""
+    user, _pw_ver = _get_user_auth_state(user_id, db_path=db_path)
+    return user
 
 
 def has_admin(db_path=USERS_DB_PATH):
@@ -387,13 +449,17 @@ def _active_db_path():
     return current_app.config.get("AUTH_DB_PATH", USERS_DB_PATH)
 
 
-def login_user_session(user):
-    """Establish an authenticated Flask session cleanly."""
+def login_user_session(user, *, db_path=None):
+    """Establish an authenticated Flask session cleanly, bound to current password hash."""
+    resolved_db = db_path or (_active_db_path() if has_app_context() else USERS_DB_PATH)
+    _u, pw_ver = _get_user_auth_state(user.get("id"), db_path=resolved_db)
     session.clear()
     session.permanent = True
     session["user_id"] = user["id"]
     session["username"] = user["username"]
     session["role"] = user["role"]
+    if pw_ver is not None:
+        session["pw_ver"] = pw_ver
 
 
 def login_demo_session(role):
@@ -443,8 +509,14 @@ def current_user():
     uid = session.get("user_id")
     if uid is None:
         return None
-    user = get_user_by_id(uid, db_path=_active_db_path())
-    if user is None:
+    user, current_pw_ver = _get_user_auth_state(uid, db_path=_active_db_path())
+    session_pw_ver = session.get("pw_ver")
+    if (
+        user is None
+        or not isinstance(session_pw_ver, str)
+        or not current_pw_ver
+        or not secrets.compare_digest(session_pw_ver, current_pw_ver)
+    ):
         session.clear()
         return None
     return user

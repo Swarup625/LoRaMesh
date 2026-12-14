@@ -741,7 +741,7 @@ class ReceiverPortalBackendTestCase(unittest.TestCase):
         real_html = c_real.get("/receiver").get_data(as_text=True)
 
         nav_sections = re.findall(r'class="[^"]*\bnav-tab\b[^"]*"[^>]*data-section="([^"]+)"', real_html)
-        self.assertEqual(nav_sections, ["dashboard", "status", "files", "node", "logs"])
+        self.assertEqual(nav_sections, ["dashboard", "status", "files", "node", "logs", "profile"])
         sidebar_block = real_html.split('id="receiverSidebar"')[1].split("</aside>")[0]
         self.assertEqual(re.findall(r'data-section="([^"]+)"', sidebar_block), nav_sections)
         for sec in nav_sections:

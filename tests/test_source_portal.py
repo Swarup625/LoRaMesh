@@ -490,9 +490,9 @@ class SourcePortalBackendTestCase(unittest.TestCase):
         ):
             self.assertIn(needle, rendered)
 
-        # Verify exact 6 sidebar sections and admin-shell sibling structure
+        # Verify sidebar sections (including Profile) and admin-shell sibling structure
         nav_sections = re.findall(r'class="[^"]*\bnav-tab\b[^"]*"[^>]*data-section="([^"]+)"', rendered)
-        self.assertEqual(nav_sections, ["dashboard", "transfer", "receivers", "config", "status", "logs"])
+        self.assertEqual(nav_sections, ["dashboard", "transfer", "receivers", "config", "status", "logs", "profile"])
         for sec in nav_sections:
             self.assertIn(f'id="panel-{sec}"', rendered)
         self.assertTrue(

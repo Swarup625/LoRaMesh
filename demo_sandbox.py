@@ -17,7 +17,10 @@ import uuid
 from auth import (
     AccountConstraintError,
     DuplicateUserError,
+    InvalidPasswordError,
     MANAGED_ROLES,
+    MAX_PASSWORD_LENGTH,
+    ROLE_HOME,
     VALID_ROLES,
     _validate_password,
     _validate_username,
@@ -205,6 +208,68 @@ class DemoSandboxManager:
     def drop(self, demo_sid):
         with self._lock:
             self._sessions.pop(str(demo_sid or ""), None)
+
+    # --- Profile (Simulated) ---
+    def get_profile(self, demo_sid, role):
+        with self._lock:
+            st = self._get(demo_sid)
+            target = next((u for u in st.users if u["role"] == role), None)
+            if target is None:
+                raise LookupError("Demo profile not found.")
+            return {
+                "id": target["id"],
+                "username": target["username"],
+                "role": target["role"],
+                "is_active": bool(target["is_active"]),
+                "created_at": target["created_at"],
+                "password_reset_count": int(target.get("password_reset_count", 0)),
+                "password_updated_at": target.get("password_updated_at"),
+                "portal": ROLE_HOME.get(target["role"], "/"),
+                "demo_mode": True,
+            }
+
+    def change_profile_password(
+        self,
+        demo_sid,
+        role,
+        current_password,
+        new_password,
+        password_confirm=None,
+    ):
+        if not isinstance(current_password, str) or not current_password:
+            raise InvalidPasswordError("Current password is required.")
+        if len(current_password) > MAX_PASSWORD_LENGTH:
+            raise InvalidPasswordError(f"Current password must be at most {MAX_PASSWORD_LENGTH} characters.")
+        if password_confirm is None:
+            raise ValueError("Password confirmation is required.")
+        _validate_password(new_password, password_confirm=password_confirm)
+        if new_password == current_password:
+            raise ValueError("New password must be different from your current password.")
+
+        with self._lock:
+            st = self._get(demo_sid)
+            target = next((u for u in st.users if u["role"] == role), None)
+            if target is None:
+                raise LookupError("Demo profile not found.")
+            now_iso = datetime.now(timezone.utc).isoformat()
+            target["password_reset_count"] = int(target.get("password_reset_count", 0)) + 1
+            target["password_updated_at"] = now_iso
+            st.logs.append(
+                f"[DEMO] Password change simulated in memory for {target['username']} "
+                f"(simulated updates: {target['password_reset_count']}; no database modified)."
+            )
+            return {
+                "status": "password_changed_simulated",
+                "simulated": True,
+                "demo_mode": True,
+                "reauth_required": False,
+                "password_reset_count": target["password_reset_count"],
+                "password_updated_at": now_iso,
+                "message": (
+                    "Demo Mode: Password change simulated in memory only "
+                    "(no real account or database modified)."
+                ),
+            }
 
     # --- Admin User Management (Simulated) ---
     def list_users(self, demo_sid):

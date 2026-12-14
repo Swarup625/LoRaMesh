@@ -58,7 +58,7 @@ class AdminDashboardIntegrationTestCase(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         html = r.get_data(as_text=True)
 
-        for section_key in ("overview", "users", "nodes", "config", "broadcast", "logs"):
+        for section_key in ("overview", "users", "nodes", "config", "broadcast", "logs", "profile"):
             self.assertIn(f'data-section="{section_key}"', html)
             self.assertIn(f'id="panel-{section_key}"', html)
 
@@ -69,6 +69,7 @@ class AdminDashboardIntegrationTestCase(unittest.TestCase):
             "LoRa Configuration",
             "Broadcast Control",
             "Node &amp; Broadcast Logs",
+            "My Profile",
         ):
             self.assertIn(heading, html)
 
@@ -219,12 +220,12 @@ class AdminDashboardIntegrationTestCase(unittest.TestCase):
         c = self._logged_in_admin()
         rendered = c.get("/admin").get_data(as_text=True)
 
-        # Exactly six navigation buttons, all inside #adminSidebar (no old horizontal nav)
+        # Sidebar navigation buttons inside #adminSidebar (including Profile)
         nav_sections = re.findall(r'class="[^"]*\bnav-tab\b[^"]*"[^>]*data-section="([^"]+)"', rendered)
-        self.assertEqual(nav_sections, ["overview", "users", "nodes", "config", "broadcast", "logs"])
+        self.assertEqual(nav_sections, ["overview", "users", "nodes", "config", "broadcast", "logs", "profile"])
         sidebar_block = rendered.split('id="adminSidebar"')[1].split("</aside>")[0]
         sidebar_nav_sections = re.findall(r'data-section="([^"]+)"', sidebar_block)
-        self.assertEqual(sidebar_nav_sections, ["overview", "users", "nodes", "config", "broadcast", "logs"])
+        self.assertEqual(sidebar_nav_sections, ["overview", "users", "nodes", "config", "broadcast", "logs", "profile"])
 
         # admin-shell contains sidebarBackdrop, adminSidebar, and admin-main as siblings in order
         shell_idx = rendered.index('class="admin-shell"')
@@ -240,7 +241,7 @@ class AdminDashboardIntegrationTestCase(unittest.TestCase):
         # Panel switching & responsive/collapse persistence hooks present
         for hook in (
             "function switchSection(section)",
-            "VALID_SECTIONS = ['overview', 'users', 'nodes', 'config', 'broadcast', 'logs']",
+            "VALID_SECTIONS = ['overview', 'users', 'nodes', 'config', 'broadcast', 'logs', 'profile']",
             "localStorage.setItem('loramesh_sidebar_collapsed'",
             "localStorage.getItem('loramesh_sidebar_collapsed')",
             "sb.classList.toggle('collapsed')",
