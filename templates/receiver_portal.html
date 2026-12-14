@@ -5,517 +5,36 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="csrf-token" content="{{ csrf_token() }}" />
-  <title>Receiver Portal &bull; LoRaMesh D2D Broadcast System</title>
+  <title>LoRaMesh Receiver Portal &bull; Long-Range Mesh Networking</title>
+  {% include "partials/_portal_theme.html" %}
   <style>
-    :root {
-      --bg: #0b111e;
-      --surface: #121b2e;
-      --surface-2: #18243d;
-      --border: #253659;
-      --text: #e6edf7;
-      --muted: #8fa3c4;
-      --accent: #38bdf8;
-      --accent-2: #6366f1;
-      --green: #22c55e;
-      --amber: #f59e0b;
-      --red: #ef4444;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-    }
-
-    * {
-      box-sizing: border-box;
-    }
-
-    body {
-      margin: 0;
-      font-family: var(--sans);
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.45;
-      min-height: 100vh;
-    }
-
-    .admin-shell {
-      display: flex;
-      min-height: 100vh;
-      align-items: stretch;
-    }
-
-    .sidebar {
-      width: 252px;
-      flex-shrink: 0;
-      position: sticky;
-      top: 0;
-      height: 100vh;
-      background: #0e1628;
-      border-right: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      padding: 16px 12px;
-      overflow-y: auto;
-      transition: width 0.2s ease, transform 0.22s ease;
-      z-index: 40;
-    }
-
-    .sidebar.collapsed {
-      width: 74px;
-    }
-
-    .sidebar-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 4px 6px 14px;
-      border-bottom: 1px solid rgba(37, 54, 89, 0.7);
-      margin-bottom: 12px;
-    }
-
-    .sidebar-brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-    }
-
-    .brand-icon {
-      width: 34px;
-      height: 34px;
-      border-radius: 9px;
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(34, 197, 94, 0.22));
-      border: 1px solid rgba(56, 189, 248, 0.45);
-      color: var(--accent);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-
-    .brand-text {
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-    }
-
-    .brand-name {
-      font-size: 0.98rem;
-      font-weight: 800;
-      letter-spacing: -0.01em;
-      color: var(--text);
-      white-space: nowrap;
-    }
-
-    .brand-sub {
-      font-size: 0.7rem;
-      color: var(--muted);
-      white-space: nowrap;
-    }
-
-    .sidebar-toggle-btn {
-      width: 28px;
-      height: 28px;
-      border-radius: 7px;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      color: var(--muted);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      flex-shrink: 0;
-      transition: 0.15s ease;
-    }
-
-    .sidebar-toggle-btn:hover {
-      color: var(--accent);
-      border-color: var(--accent);
-    }
-
-    .sidebar.collapsed .brand-text,
-    .sidebar.collapsed .nav-group-label,
-    .sidebar.collapsed .nav-label,
-    .sidebar.collapsed .sidebar-footer-text {
-      display: none;
-    }
-
-    .sidebar.collapsed .sidebar-header {
-      flex-direction: column;
-      padding: 4px 0 12px;
-    }
-
-    .sidebar.collapsed .sidebar-toggle-btn svg {
-      transform: rotate(180deg);
-    }
-
-    .dashboard-nav {
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      flex: 1;
-    }
-
-    .nav-group {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .nav-group-label {
-      font-size: 0.68rem;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: #64748b;
-      padding: 0 10px 4px;
-    }
-
-    .nav-tab {
-      display: flex;
-      align-items: center;
-      gap: 11px;
-      width: 100%;
-      text-align: left;
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--muted);
-      padding: 9px 11px;
-      border-radius: 9px;
-      font-size: 0.85rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-    }
-
-    .nav-tab svg {
-      width: 18px;
-      height: 18px;
-      flex-shrink: 0;
-      stroke: currentColor;
-      fill: none;
-      stroke-width: 1.9;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
-
-    .nav-tab:hover {
-      color: var(--text);
-      background: rgba(24, 36, 61, 0.85);
-    }
-
-    .nav-tab.active {
-      background: rgba(56, 189, 248, 0.13);
-      color: #f0f9ff;
-      border-color: rgba(56, 189, 248, 0.35);
-      box-shadow: inset 3px 0 0 var(--accent);
-    }
-
-    .nav-tab.active svg {
-      color: var(--accent);
-    }
-
-    .sidebar.collapsed .nav-tab {
-      justify-content: center;
-      padding: 10px 0;
-    }
-
-    .sidebar-footer {
-      border-top: 1px solid rgba(37, 54, 89, 0.7);
-      padding: 12px 8px 2px;
-      margin-top: 14px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      color: var(--muted);
-      font-size: 0.75rem;
-    }
-
-    .admin-main {
-      flex: 1;
-      min-width: 0;
-    }
-
-    .container {
-      max-width: 1240px;
-      margin: 0 auto;
-      padding: 20px;
-      display: grid;
-      gap: 18px;
-    }
-
-    .mobile-menu-btn,
-    .mobile-close-btn {
-      display: none;
-    }
-
-    .sidebar-backdrop {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(4, 8, 18, 0.72);
-      z-index: 50;
-    }
-
-    .sidebar-backdrop.open {
-      display: block;
-    }
-
-    @media (max-width: 960px) {
-      .sidebar {
-        position: fixed;
-        top: 0;
-        left: 0;
-        bottom: 0;
-        width: 264px;
-        transform: translateX(-100%);
-        z-index: 60;
-        box-shadow: 12px 0 36px rgba(0, 0, 0, 0.55);
-      }
-
-      .sidebar.collapsed {
-        width: 264px;
-      }
-
-      .sidebar.collapsed .brand-text,
-      .sidebar.collapsed .nav-group-label,
-      .sidebar.collapsed .nav-label,
-      .sidebar.collapsed .sidebar-footer-text {
-        display: revert;
-      }
-
-      .sidebar.collapsed .sidebar-header {
-        flex-direction: row;
-        padding: 4px 6px 14px;
-      }
-
-      .sidebar.collapsed .nav-tab {
-        justify-content: flex-start;
-        padding: 9px 11px;
-      }
-
-      .sidebar.mobile-open {
-        transform: translateX(0);
-      }
-
-      .mobile-menu-btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        padding: 7px 10px;
-      }
-
-      .mobile-close-btn {
-        display: inline-flex;
-      }
-
-      #sidebarCollapseBtn {
-        display: none;
-      }
-    }
-
-    header {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 14px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px 20px;
-    }
-
-    .title-group h1 {
-      margin: 0;
-      font-size: 1.25rem;
-      font-weight: 700;
-      letter-spacing: -0.01em;
-    }
-
-    .title-group p {
-      margin: 3px 0 0;
-      color: var(--muted);
-      font-size: 0.84rem;
-    }
-
-    .header-controls {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 5px 11px;
-      border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      color: var(--text);
-    }
-
-    .pill.ok {
-      border-color: rgba(34, 197, 94, 0.45);
-      color: #86efac;
-      background: rgba(34, 197, 94, 0.12);
-    }
-
-    .pill.warn {
-      border-color: rgba(245, 158, 11, 0.45);
-      color: #fcd34d;
-      background: rgba(245, 158, 11, 0.12);
-    }
-
-    .pill.err {
-      border-color: rgba(239, 68, 68, 0.45);
-      color: #fca5a5;
-      background: rgba(239, 68, 68, 0.12);
-    }
-
-    .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: currentColor;
-    }
-
-    .btn {
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      color: var(--text);
-      padding: 8px 14px;
-      border-radius: 8px;
-      font-size: 0.84rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: 0.15s ease;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      text-decoration: none;
-    }
-
-    .btn:hover:not(:disabled) {
-      border-color: var(--accent);
-    }
-
-    .btn:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-
-    .btn-primary {
-      background: linear-gradient(135deg, #0284c7, #4f46e5);
-      border-color: transparent;
-      color: #fff;
-    }
-
-    .btn-primary:hover:not(:disabled) {
-      filter: brightness(1.1);
-    }
-
     select.rx-select {
-      background: var(--bg);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 7px 10px;
-      font-size: 0.84rem;
+      background: var(--navy-2);
+      color: var(--navy-text);
+      border: 1px solid var(--navy-border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 0.82rem;
       min-width: 170px;
-    }
-
-    .dash-panel {
-      display: none;
-    }
-
-    .dash-panel.active {
-      display: flex;
-      flex-direction: column;
-      gap: 18px;
-    }
-
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-
-    .card-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .card-header h2 {
-      margin: 0;
-      font-size: 1.02rem;
-      font-weight: 700;
-    }
-
-    .overview-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 14px;
-    }
-
-    .stat-card {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .stat-label {
-      font-size: 0.74rem;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--muted);
-      font-weight: 700;
-    }
-
-    .stat-value {
-      font-size: 1.2rem;
-      font-weight: 700;
-      color: var(--text);
-    }
-
-    .stat-sub {
-      font-size: 0.79rem;
-      color: var(--muted);
     }
 
     .action-row {
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 8px;
       align-items: center;
     }
 
     .telemetry-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
       gap: 10px;
     }
 
     .tel-item {
       background: var(--bg);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 6px;
       padding: 10px 12px;
       display: flex;
       flex-direction: column;
@@ -523,70 +42,26 @@
     }
 
     .tel-label {
-      font-size: 0.72rem;
+      font-size: 0.7rem;
       text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--muted);
+      letter-spacing: 0.05em;
+      color: var(--subtle);
       font-weight: 700;
     }
 
     .tel-val {
       font-family: var(--mono);
-      font-size: 0.96rem;
+      font-size: 0.94rem;
       font-weight: 700;
       color: var(--text);
-    }
-
-    .field {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .field label {
-      font-size: 0.78rem;
-      color: var(--muted);
-      font-weight: 600;
-    }
-
-    .field select,
-    .field input {
-      width: 100%;
-      background: var(--bg);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 9px 11px;
-      font-size: 0.88rem;
-    }
-
-    .field select:focus,
-    .field input:focus {
-      outline: none;
-      border-color: var(--accent);
-    }
-
-    .progress-wrap {
-      width: 100%;
-      height: 12px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      overflow: hidden;
-    }
-
-    .progress-fill {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, var(--accent), var(--green));
-      transition: width 0.25s ease;
+      font-variant-numeric: tabular-nums;
     }
 
     .file-card {
-      background: var(--surface-2);
+      background: var(--bg);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 14px;
+      border-radius: 6px;
+      padding: 12px 14px;
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -597,9 +72,9 @@
       justify-content: space-between;
       align-items: center;
       gap: 12px;
-      font-size: 0.84rem;
-      border-bottom: 1px solid rgba(37, 54, 89, 0.55);
-      padding-bottom: 6px;
+      font-size: 0.82rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 7px;
     }
 
     .file-row:last-child {
@@ -618,50 +93,29 @@
       text-align: right;
     }
 
-    .alert-box {
-      display: none;
-      padding: 10px 12px;
-      border-radius: 8px;
-      font-size: 0.84rem;
-      border: 1px solid rgba(239, 68, 68, 0.45);
-      background: rgba(239, 68, 68, 0.12);
-      color: #fca5a5;
-    }
-
-    .alert-box.ok {
-      border-color: rgba(34, 197, 94, 0.45);
-      background: rgba(34, 197, 94, 0.12);
-      color: #86efac;
-    }
-
-    .alert-box.visible {
-      display: block;
+    #rxHistoryStatus {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 0.8rem;
     }
 
     pre.log-box {
-      margin: 0;
-      background: #070b14;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 12px;
       height: 360px;
-      overflow-y: auto;
-      font-family: var(--mono);
-      font-size: 0.78rem;
-      color: #cbd5e1;
-      white-space: pre-wrap;
-      word-break: break-word;
     }
   </style>
 </head>
 
 <body>
+  {% from "partials/_brand_logo.html" import loramesh_brand %}
   {% if is_demo %}
-  <div id="demoSessionBanner" style="background:rgba(245,158,11,0.16);border-bottom:1px solid rgba(245,158,11,0.45);color:#fcd34d;padding:10px 18px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:12px;font-size:0.84rem;font-weight:700;letter-spacing:0.03em;">
+  <div id="demoSessionBanner" class="demo-banner">
     <span>DEMO MODE &mdash; SIMULATED DATA (Isolated Receiver Sandbox &bull; Sample Files Only)</span>
     <form method="POST" action="/demo/exit" style="margin:0;">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-      <button type="submit" id="exitDemoBtn" class="btn" style="padding:5px 10px;font-size:0.78rem;border-color:rgba(245,158,11,0.6);color:#fef08a;background:rgba(245,158,11,0.2);">Exit Demo</button>
+      <button type="submit" id="exitDemoBtn" class="demo-exit-btn">Exit Demo</button>
     </form>
   </div>
   <script>
@@ -684,21 +138,7 @@
     <aside id="receiverSidebar" class="sidebar" aria-label="Receiver Portal Sidebar">
       <div>
         <div class="sidebar-header">
-          <div class="sidebar-brand">
-            <div class="brand-icon" aria-hidden="true">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9" />
-                <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5" />
-                <circle cx="12" cy="12" r="2" />
-                <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5" />
-                <path d="M19.1 4.9C23 8.8 23 15.2 19.1 19.1" />
-              </svg>
-            </div>
-            <div class="brand-text">
-              <span class="brand-name">LoRaMesh</span>
-              <span class="brand-sub">Receiver Portal</span>
-            </div>
-          </div>
+          {{ loramesh_brand(subtitle='Long-Range Mesh Networking', portal_tag='Receiver') }}
           <button id="sidebarCollapseBtn" type="button" class="sidebar-toggle-btn" onclick="toggleSidebarCollapse()" title="Collapse or expand sidebar" aria-label="Toggle sidebar" aria-expanded="true">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="15 18 9 12 15 6" />
@@ -1041,7 +481,7 @@
                 <h2>Live Receiver Logs</h2>
                 <div id="rxLastPoll" style="font-size:0.78rem; color:var(--muted); margin-top:2px;">Polling every 1.5s...</div>
               </div>
-              <button type="button" class="btn" style="padding:5px 10px; font-size:0.78rem;" onclick="fetchStatus()">Refresh Logs</button>
+              <button type="button" class="btn btn-xs" onclick="fetchStatus()">Refresh Logs</button>
             </div>
             <pre id="rxLogOutput" class="log-box">Waiting for incoming LoRa broadcast...</pre>
           </section>
@@ -1060,7 +500,7 @@
                 </div>
                 <span id="profileLoadingNote" style="font-size:0.78rem; color:var(--muted);">Loading...</span>
               </div>
-              <div id="profileDemoBanner" class="alert-box" style="display:{{ 'block' if is_demo else 'none' }}; margin-bottom:12px; background:rgba(245,158,11,0.12); border-color:rgba(245,158,11,0.45); color:#fcd34d;">
+              <div id="profileDemoBanner" class="alert-box{{ ' visible' if is_demo else '' }}" style="margin-bottom:12px; background:var(--amber-soft); border-color:var(--amber-border); color:var(--amber-text);">
                 Demo Mode &mdash; Simulated Account. Password changes here are simulated in memory only and never modify PostgreSQL or real accounts.
               </div>
               <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px;">
@@ -1517,11 +957,15 @@
               ? '8-byte SHA-256 prefix check: OK'
               : (item.sha_prefix_ok === false ? '8-byte SHA-256 prefix check: FAILED' : '8-byte SHA-256 prefix check: Pending');
             const durTxt = item.duration_s !== null && item.duration_s !== undefined ? `${item.duration_s}s` : '--';
+            const stPillCls = item.status === 'complete' ? 'ok' : (item.status === 'error' ? 'err' : (item.status === 'stopped' || item.status === 'running' ? 'warn' : ''));
             return `
-              <div style="padding:10px 12px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2); display:flex; flex-direction:column; gap:4px;">
-                <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+              <div style="padding:10px 12px; border:1px solid var(--border); border-radius:6px; background:var(--bg); display:flex; flex-direction:column; gap:5px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                   <strong>${escapeHtml(item.original_filename)} (${Number(item.file_bytes).toLocaleString()} B)</strong>
-                  <span>${escapeHtml(item.status.toUpperCase())} &bull; ${escapeHtml(durTxt)}</span>
+                  <span style="display:inline-flex; align-items:center; gap:8px; font-size:0.78rem; color:var(--muted);">
+                    <span class="pill ${stPillCls}">${escapeHtml(item.status.toUpperCase())}</span>
+                    <span>${escapeHtml(durTxt)}</span>
+                  </span>
                 </div>
                 <div style="font-size:0.76rem; color:var(--muted);">
                   Session #${Number(item.protocol_session_id)} &bull; ${escapeHtml(shaTxt)}
