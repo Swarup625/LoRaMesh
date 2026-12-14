@@ -1,6 +1,6 @@
 {# Reusable LoRaMesh geometric mesh-network SVG brand asset & lockups #}
-{% macro loramesh_logo_icon(size=28) -%}
-<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+{% macro loramesh_logo_icon(size=52) -%}
+<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 32 32" preserveAspectRatio="xMidYMid meet" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <!-- Wireless RF signal arcs above central mesh relay node -->
   <path d="M10.5 9.2C13.6 6.4 18.4 6.4 21.5 9.2" stroke="#60A5FA" stroke-width="1.8" stroke-linecap="round" />
   <path d="M13 12C14.7 10.5 17.3 10.5 19 12" stroke="#93C5FD" stroke-width="1.8" stroke-linecap="round" />
@@ -18,21 +18,21 @@
 </svg>
 {%- endmacro %}
 
-{% macro loramesh_brand(subtitle='Long-Range Mesh Networking', portal_tag='', compact=False) -%}
+{% macro loramesh_brand(subtitle='LONG-RANGE MESH NETWORKING', portal_tag='', compact=False) -%}
 {% if compact %}
-<div class="sidebar-brand sidebar-brand-compact" title="LoRaMesh — {{ subtitle }}">
+<div class="sidebar-brand sidebar-brand-compact" title="LoRaMesh — {{ subtitle|upper }}">
   <div class="brand-icon" aria-hidden="true">
-    {{ loramesh_logo_icon(24) }}
+    {{ loramesh_logo_icon(48) }}
   </div>
 </div>
 {% else %}
 <div class="sidebar-brand">
   <div class="brand-icon" aria-hidden="true">
-    {{ loramesh_logo_icon(24) }}
+    {{ loramesh_logo_icon(50) }}
   </div>
   <div class="brand-text">
     <span class="brand-name">LoRaMesh{% if portal_tag %} <span class="brand-role-tag">{{ portal_tag }}</span>{% endif %}</span>
-    <span class="brand-sub">{{ subtitle }}</span>
+    <span class="brand-sub">{{ subtitle|upper }}</span>
   </div>
 </div>
 {% endif %}

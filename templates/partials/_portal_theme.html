@@ -94,7 +94,7 @@
   }
 
   .sidebar {
-    width: 248px;
+    width: 268px;
     flex-shrink: 0;
     position: sticky;
     top: 0;
@@ -104,68 +104,83 @@
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    padding: 14px 10px;
+    padding: 18px 12px 14px;
     overflow-y: auto;
     transition: width 0.18s ease, transform 0.2s ease;
     z-index: 40;
   }
 
   .sidebar.collapsed {
-    width: 68px;
+    width: 76px;
+    padding: 14px 10px;
   }
 
   .sidebar-header {
+    position: relative;
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 8px;
-    padding: 2px 6px 12px;
+    padding: 6px 6px 18px;
     border-bottom: 1px solid var(--navy-border);
-    margin-bottom: 12px;
+    margin-bottom: 16px;
   }
 
   .sidebar-brand {
     display: flex;
-    align-items: center;
-    gap: 10px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    width: 100%;
     min-width: 0;
   }
 
   .brand-icon {
-    width: 34px;
-    height: 34px;
-    border-radius: 6px;
-    background: var(--navy-2);
-    border: 1px solid var(--navy-border);
+    width: 54px;
+    height: 54px;
+    border-radius: 8px;
+    background: #132245;
+    border: 1.5px solid var(--accent);
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
   }
 
+  .brand-icon svg {
+    display: block;
+    width: 50px;
+    height: 50px;
+    flex-shrink: 0;
+  }
+
   .brand-text {
     display: flex;
     flex-direction: column;
+    gap: 4px;
+    width: 100%;
     min-width: 0;
   }
 
   .brand-name {
-    font-size: 0.94rem;
-    font-weight: 700;
-    letter-spacing: -0.01em;
+    font-size: 25px;
+    font-weight: 800;
+    line-height: 1.08;
+    letter-spacing: -0.02em;
     color: var(--navy-text);
     white-space: nowrap;
-    display: inline-flex;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
 
   .brand-role-tag {
-    font-size: 0.62rem;
+    font-size: 0.64rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    padding: 1px 5px;
+    padding: 2px 6px;
     border-radius: 4px;
     background: var(--navy-2);
     border: 1px solid var(--navy-border);
@@ -173,16 +188,21 @@
   }
 
   .brand-sub {
-    font-size: 0.68rem;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.075em;
+    line-height: 1.35;
     color: var(--navy-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
   }
 
   .sidebar-toggle-btn {
-    width: 26px;
-    height: 26px;
+    position: absolute;
+    top: 6px;
+    right: 4px;
+    width: 28px;
+    height: 28px;
     border-radius: 6px;
     border: 1px solid var(--navy-border);
     background: var(--navy-2);
@@ -208,7 +228,29 @@
 
   .sidebar.collapsed .sidebar-header {
     flex-direction: column;
-    padding: 2px 0 10px;
+    align-items: center;
+    gap: 10px;
+    padding: 2px 0 14px;
+    margin-bottom: 14px;
+  }
+
+  .sidebar.collapsed .sidebar-brand {
+    align-items: center;
+    width: auto;
+  }
+
+  .sidebar.collapsed .brand-icon {
+    width: 46px;
+    height: 46px;
+  }
+
+  .sidebar.collapsed .brand-icon svg {
+    width: 38px;
+    height: 38px;
+  }
+
+  .sidebar.collapsed .sidebar-toggle-btn {
+    position: static;
   }
 
   .sidebar.collapsed .sidebar-toggle-btn svg {
@@ -1183,17 +1225,22 @@
       top: 0;
       left: 0;
       bottom: 0;
-      width: 260px;
+      width: 268px;
+      padding: 18px 12px 14px;
       transform: translateX(-100%);
       z-index: 60;
       box-shadow: 8px 0 24px rgba(15, 23, 42, 0.35);
     }
 
     .sidebar.collapsed {
-      width: 260px;
+      width: 268px;
+      padding: 18px 12px 14px;
     }
 
-    .sidebar.collapsed .brand-text,
+    .sidebar.collapsed .brand-text {
+      display: flex;
+    }
+
     .sidebar.collapsed .nav-group-label,
     .sidebar.collapsed .nav-label,
     .sidebar.collapsed .sidebar-footer-text {
@@ -1202,7 +1249,24 @@
 
     .sidebar.collapsed .sidebar-header {
       flex-direction: row;
-      padding: 2px 6px 12px;
+      align-items: flex-start;
+      padding: 6px 6px 18px;
+      margin-bottom: 16px;
+    }
+
+    .sidebar.collapsed .sidebar-brand {
+      align-items: flex-start;
+      width: 100%;
+    }
+
+    .sidebar.collapsed .brand-icon {
+      width: 54px;
+      height: 54px;
+    }
+
+    .sidebar.collapsed .brand-icon svg {
+      width: 50px;
+      height: 50px;
     }
 
     .sidebar.collapsed .nav-tab {
@@ -1219,6 +1283,13 @@
       align-items: center;
       justify-content: center;
       padding: 6px 9px;
+    }
+
+    .sidebar.collapsed .sidebar-toggle-btn,
+    .mobile-close-btn {
+      position: absolute;
+      top: 6px;
+      right: 4px;
     }
 
     .mobile-close-btn {
