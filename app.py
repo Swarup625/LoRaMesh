@@ -50,6 +50,7 @@ from auth import (
     authenticate_user,
     change_own_password,
     create_managed_user,
+    create_user,
     current_user,
     demo_role_required,
     get_or_create_secret_key,
@@ -109,6 +110,23 @@ if not os.environ.get("DATABASE_URL", "").strip():
         init_db(app.config["AUTH_DB_PATH"])
     except SQLAlchemyError:
         pass
+
+
+def _bootstrap_admin_from_env():
+    """Create initial admin from LORA_ADMIN_USERNAME / LORA_ADMIN_PASSWORD if no admin exists."""
+    admin_user = os.environ.get("LORA_ADMIN_USERNAME", "").strip()
+    admin_pass = os.environ.get("LORA_ADMIN_PASSWORD", "")
+    if not admin_user or not admin_pass:
+        return
+    try:
+        with app.app_context():
+            if not has_admin(app.config["AUTH_DB_PATH"]):
+                create_user(admin_user, admin_pass, "admin", db_path=app.config["AUTH_DB_PATH"])
+    except (SQLAlchemyError, ValueError, DuplicateUserError):
+        pass
+
+
+_bootstrap_admin_from_env()
 
 # Flask-WTF CSRF protection: validates a token on every POST/PUT/PATCH/DELETE
 # (form field 'csrf_token' or header 'X-CSRFToken').
