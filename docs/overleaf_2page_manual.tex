@@ -1,8 +1,8 @@
-\documentclass[9pt,a4paper]{article}
+\documentclass[10pt,a4paper]{article}
 
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage[a4paper, left=12.5mm, right=12.5mm, top=10mm, bottom=13mm]{geometry}
+\usepackage[a4paper, left=14mm, right=14mm, top=12mm, bottom=14mm]{geometry}
 \usepackage{xcolor}
 \usepackage{graphicx}
 \usepackage{booktabs}
@@ -33,17 +33,17 @@
 \fancyfoot[R]{\scriptsize\color{muted}Page \thepage\ of 2}
 
 \setlength{\parindent}{0pt}
-\setlength{\parskip}{2.5pt}
-\setlength{\columnsep}{12pt}
-\setlist[itemize]{leftmargin=1.1em, itemsep=1pt, topsep=1.5pt, parsep=0pt}
-\setlist[enumerate]{leftmargin=1.3em, itemsep=1pt, topsep=1.5pt, parsep=0pt}
+\setlength{\parskip}{4pt}
+\setlength{\columnsep}{14pt}
+\setlist[itemize]{leftmargin=1.15em, itemsep=2pt, topsep=2pt, parsep=0pt}
+\setlist[enumerate]{leftmargin=1.35em, itemsep=2pt, topsep=2pt, parsep=0pt}
 
 \newcommand{\secnum}[1]{%
-  \vspace{4pt}%
-  {\noindent\color{accent}\bfseries\small #1}\par
+  \vspace{6pt}%
+  {\noindent\color{accent}\bfseries\normalsize #1}\par
   \vspace{-3pt}%
-  {\color{rulecol}\hrule height 0.6pt}\par
-  \vspace{2.5pt}%
+  {\color{rulecol}\hrule height 0.7pt}\par
+  \vspace{3pt}%
 }
 
 \begin{document}
@@ -68,7 +68,7 @@
 
 % ==================== 1. WHAT IS LORAMESH ====================
 \secnum{1. What Is LoRaMesh \& Which Mode Should I Use?}
-\footnotesize
+\small
 \textbf{LoRaMesh} lets you send a file (such as a firmware update) from a \textbf{Source} to a \textbf{Receiver} over long-range LoRa radio. If packets are lost, nearby \textbf{Relay} nodes automatically help re-send missing pieces (called \emph{Device-to-Device / D2D relaying}) and verify the final file with a \textbf{SHA-256} checksum. You control everything from a web browser using three role-based portals:
 \begin{itemize}
   \item \textbf{Admin (\texttt{/admin}):} Sets up users, registers Relay/Receiver nodes, tunes radio settings, and starts/stops Local Simulation.
@@ -80,7 +80,7 @@
 % ==================== 2. INSTALLATION ====================
 \secnum{2. Step-by-Step Installation (First-Time Setup)}
 \begin{multicols}{2}
-\footnotesize
+\small
 \textbf{Option A: Run Locally on Your Computer (Python 3.12+)}
 \begin{enumerate}
   \item \textbf{Download the code:} Open a terminal and run:\\
@@ -120,7 +120,7 @@
 
 % ==================== 3. YOUR FIRST BROADCAST ====================
 \secnum{3. Walkthrough: Your First Simulated Broadcast (No LoRa Hardware Needed)}
-\footnotesize
+\small
 Follow these steps in order to send and receive your first test file on one computer:
 \begin{enumerate}
   \item \textbf{Log in as Admin:} Open \texttt{/}, click \textbf{Admin Login}, and sign in with your admin username and password.
@@ -131,12 +131,10 @@ Follow these steps in order to send and receive your first test file on one comp
   \item \textbf{Download as Receiver:} Sign in as \texttt{rx1} via \textbf{Receiver Login}. Watch \emph{Decoded Batches} complete. Once \texttt{SHA-256 check OK} appears, click \textbf{Download Received File} to save your file.
 \end{enumerate}
 
-\newpage
-
 % ==================== 4. PORTAL REFERENCE ====================
 \secnum{4. Detailed Portal Reference (What Every Screen Does)}
 \begin{multicols}{2}
-\footnotesize
+\small
 \textbf{Admin Portal (\texttt{/admin})}
 \begin{itemize}
   \item \textbf{Overview:} Live summary of \emph{Fleet Readiness}, \emph{Portal Accounts}, active \emph{Radio Profile}, and \emph{Broadcast State}.
@@ -159,7 +157,7 @@ Follow these steps in order to send and receive your first test file on one comp
 
 % ==================== 5. HARDWARE DEPLOYMENT ====================
 \secnum{5. Real Hardware Setup (Raspberry Pi + E22-900T22D LoRa Modules)}
-\footnotesize
+\small
 When moving from \textbf{Local Sim} to physical Raspberry Pis on the same Wi-Fi/LAN:
 \begin{enumerate}
   \item \textbf{Install hardware libraries on every Pi:}
@@ -175,7 +173,7 @@ When moving from \textbf{Local Sim} to physical Raspberry Pis on the same Wi-Fi/
 
 % ==================== 6. ENVIRONMENT VARIABLES & TESTS ====================
 \secnum{6. Environment Variables, Database Migration \& Automated Tests}
-\footnotesize
+\small
 \begin{tabularx}{\linewidth}{@{}l l X@{}}
   \toprule
   \textbf{Variable} & \textbf{Example / Default} & \textbf{What It Does} \\
@@ -195,7 +193,7 @@ When moving from \textbf{Local Sim} to physical Raspberry Pis on the same Wi-Fi/
 
 % ==================== 7. TROUBLESHOOTING ====================
 \secnum{7. Common Problems \& How to Fix Them}
-\footnotesize
+\small
 \begin{tabularx}{\linewidth}{@{}l X@{}}
   \toprule
   \textbf{Problem} & \textbf{How to Fix It} \\
@@ -207,8 +205,19 @@ When moving from \textbf{Local Sim} to physical Raspberry Pis on the same Wi-Fi/
   Download button is disabled on \texttt{/receiver} & Wait until all batches finish decoding and \texttt{SHA-256 check OK} appears. \\
   \bottomrule
 \end{tabularx}
-\vspace{3pt}
+\vspace{4pt}
 
-{\scriptsize\color{muted}\textbf{Citation:} Omm Swarup, ``\textit{LoRaMesh: D2D-Aided Cooperative LoRa Update Broadcast System},'' GitHub (MIT License), 2026. \url{https://github.com/Swarup625/LoRaMesh}.}
+% ==================== 8. KEY TERMS GLOSSARY ====================
+\secnum{8. Quick Glossary for Beginners}
+\small
+\begin{itemize}
+  \item \textbf{Raptor Coding (RFC~5053) \& $K$:} Splits your file into $K$ fragments and generates extra repair packets so receivers can still rebuild the file even if some packets are lost over the air.
+  \item \textbf{D2D (Device-to-Device) Relaying:} After the Source broadcasts (\texttt{DL}), nearby Relay and Receiver nodes share missing packets with each other (\texttt{D2D}) so edge nodes recover faster.
+  \item \textbf{Schedule.digest():} A configuration fingerprint shared across all nodes to guarantee every Raspberry Pi uses the exact same radio timing and channel.
+  \item \textbf{8-Byte SHA-256 Prefix:} A cryptographic checksum verified by the Receiver before unlocking the download button, ensuring the received file is 100\% intact.
+\end{itemize}
+\vspace{4pt}
+
+{\footnotesize\color{muted}\textbf{Citation:} Omm Swarup, ``\textit{LoRaMesh: D2D-Aided Cooperative LoRa Update Broadcast System},'' GitHub (MIT License), 2026. \url{https://github.com/Swarup625/LoRaMesh}.}
 
 \end{document}
