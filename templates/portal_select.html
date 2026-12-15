@@ -4,21 +4,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Select Portal &bull; LoRaMesh D2D Broadcast System</title>
+  <title>LoRaMesh &bull; D2D-Aided LoRa Broadcast Portals</title>
   <style>
     :root {
-      --bg: #0b111e;
-      --surface: #121b2e;
-      --surface-2: #18243d;
-      --border: #253659;
-      --text: #e6edf7;
-      --muted: #8fa3c4;
+      --bg: #080d18;
+      --surface: #0f172a;
+      --surface-2: #16223a;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-hover: rgba(56, 189, 248, 0.48);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
       --accent: #38bdf8;
       --accent-2: #6366f1;
       --green: #22c55e;
-      --amber: #f59e0b;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      --sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
 
     * {
@@ -29,26 +28,30 @@
       margin: 0;
       min-height: 100vh;
       font-family: var(--sans);
-      background:
-        radial-gradient(circle at 18% 18%, rgba(56, 189, 248, 0.1), transparent 42%),
-        radial-gradient(circle at 82% 82%, rgba(99, 102, 241, 0.12), transparent 46%),
-        var(--bg);
       color: var(--text);
-      line-height: 1.5;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(65% 45% at 15% 10%, rgba(56, 189, 248, 0.12), transparent 65%),
+        radial-gradient(55% 45% at 88% 85%, rgba(99, 102, 241, 0.14), transparent 65%),
+        radial-gradient(40% 35% at 50% 0%, rgba(14, 165, 233, 0.12), transparent 70%),
+        linear-gradient(rgba(148, 163, 184, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.03) 1px, transparent 1px);
+      background-size: auto, auto, auto, 36px 36px, 36px 36px;
       display: flex;
       flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 40px 20px 16px;
+      -webkit-font-smoothing: antialiased;
     }
 
     .container {
       width: 100%;
-      max-width: 1160px;
-      margin: 0 auto;
-      padding: 36px 20px 48px;
+      max-width: 1120px;
       display: flex;
       flex-direction: column;
-      gap: 28px;
-      flex: 1;
-      justify-content: center;
+      gap: 30px;
+      margin: auto 0;
     }
 
     .hero {
@@ -56,35 +59,85 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 10px;
+      gap: 14px;
+    }
+
+    .logo-showcase {
+      position: relative;
+      padding: 6px;
+      border-radius: 30px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.45), rgba(99, 102, 241, 0.45));
+      box-shadow:
+        0 0 48px rgba(56, 189, 248, 0.22),
+        0 18px 40px rgba(0, 0, 0, 0.55);
+      margin-bottom: 4px;
+      transition: transform 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .logo-showcase:hover {
+      transform: translateY(-2px);
+      box-shadow:
+        0 0 60px rgba(56, 189, 248, 0.32),
+        0 22px 48px rgba(0, 0, 0, 0.6);
+    }
+
+    .logo-frame {
+      width: 128px;
+      height: 128px;
+      border-radius: 25px;
+      background: #ffffff;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .logo-frame img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
     }
 
     .badge {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 5px 13px;
+      padding: 6px 14px;
       border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 700;
-      letter-spacing: 0.03em;
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.4);
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.28);
       color: var(--accent);
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .badge-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
     }
 
     .hero h1 {
       margin: 0;
-      font-size: clamp(1.6rem, 3.2vw, 2.25rem);
+      font-size: clamp(1.85rem, 3.4vw, 2.55rem);
       font-weight: 800;
-      letter-spacing: -0.02em;
+      letter-spacing: -0.025em;
+      background: linear-gradient(180deg, #ffffff 0%, #cbd5e1 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
     }
 
     .hero p {
       margin: 0;
-      max-width: 680px;
+      max-width: 620px;
       color: var(--muted);
-      font-size: 0.95rem;
+      font-size: 0.98rem;
+      line-height: 1.6;
     }
 
     .portal-grid {
@@ -97,125 +150,177 @@
       .portal-grid {
         grid-template-columns: 1fr;
       }
+      .logo-frame {
+        width: 112px;
+        height: 112px;
+      }
     }
 
     .portal-card {
-      background: var(--surface);
+      position: relative;
+      background: linear-gradient(180deg, rgba(22, 34, 58, 0.88) 0%, rgba(15, 23, 42, 0.95) 100%);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 24px;
+      border-radius: 18px;
+      padding: 26px 24px 24px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 18px;
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
-      transition: border-color 0.18s ease, transform 0.18s ease;
+      gap: 22px;
+      box-shadow:
+        0 18px 42px rgba(0, 0, 0, 0.42),
+        0 0 0 1px rgba(255, 255, 255, 0.03) inset;
+      backdrop-filter: blur(10px);
+      overflow: hidden;
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .portal-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 3px;
+      opacity: 0.9;
+    }
+
+    #adminPortalCard::before {
+      background: linear-gradient(90deg, #818cf8, #6366f1);
+    }
+
+    #sourcePortalCard::before {
+      background: linear-gradient(90deg, #38bdf8, #0ea5e9);
+    }
+
+    #receiverPortalCard::before {
+      background: linear-gradient(90deg, #4ade80, #22c55e);
     }
 
     .portal-card:hover {
-      border-color: var(--accent);
-      transform: translateY(-2px);
+      transform: translateY(-4px);
+      border-color: var(--border-hover);
+      box-shadow:
+        0 24px 52px rgba(0, 0, 0, 0.52),
+        0 0 28px rgba(56, 189, 248, 0.1);
     }
 
     .card-top {
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 12px;
     }
 
     .role-tag {
-      display: inline-flex;
+      display: inline-block;
       align-self: flex-start;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 10px;
+      padding: 4px 11px;
       border-radius: 999px;
-      font-size: 0.75rem;
+      font-size: 0.72rem;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.05em;
     }
 
     .role-admin {
       background: rgba(99, 102, 241, 0.16);
-      border: 1px solid rgba(99, 102, 241, 0.45);
-      color: #a5b4fc;
+      border: 1px solid rgba(129, 140, 248, 0.4);
+      color: #c7d2fe;
     }
 
     .role-source {
       background: rgba(56, 189, 248, 0.14);
-      border: 1px solid rgba(56, 189, 248, 0.45);
-      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.38);
+      color: #bae6fd;
     }
 
     .role-receiver {
       background: rgba(34, 197, 94, 0.14);
-      border: 1px solid rgba(34, 197, 94, 0.45);
-      color: #86efac;
+      border: 1px solid rgba(74, 222, 128, 0.38);
+      color: #bbf7d0;
     }
 
     .portal-card h2 {
       margin: 0;
-      font-size: 1.2rem;
+      font-size: 1.28rem;
       font-weight: 700;
+      letter-spacing: -0.015em;
+      color: #f8fafc;
     }
 
     .portal-card p {
       margin: 0;
       color: var(--muted);
       font-size: 0.88rem;
+      line-height: 1.52;
     }
 
     .feature-list {
       margin: 4px 0 0;
-      padding-left: 18px;
+      padding: 0;
+      list-style: none;
       color: #cbd5e1;
       font-size: 0.84rem;
+      line-height: 1.55;
       display: flex;
       flex-direction: column;
-      gap: 5px;
+      gap: 7px;
+    }
+
+    .feature-list li {
+      position: relative;
+      padding-left: 16px;
+    }
+
+    .feature-list li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 8px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      opacity: 0.8;
     }
 
     .card-actions {
       display: flex;
       flex-direction: column;
       gap: 10px;
-      padding-top: 8px;
-      border-top: 1px solid var(--border);
     }
 
     .btn {
       display: inline-flex;
-      align-items: center;
       justify-content: center;
+      align-items: center;
       gap: 8px;
-      padding: 10px 14px;
-      border-radius: 9px;
-      font-size: 0.88rem;
-      font-weight: 600;
       text-decoration: none;
-      border: 1px solid var(--border);
-      transition: filter 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+      border-radius: 10px;
+      padding: 11px 16px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      border: 1px solid transparent;
+      transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease, background 0.15s ease;
     }
 
     .btn-primary {
-      background: linear-gradient(135deg, #0284c7, #4f46e5);
-      border-color: transparent;
-      color: #fff;
+      color: #ffffff;
+      background: linear-gradient(135deg, #0ea5e9 0%, #4f46e5 100%);
+      box-shadow: 0 8px 20px rgba(14, 165, 233, 0.22);
     }
 
     .btn-primary:hover {
-      filter: brightness(1.1);
+      filter: brightness(1.08);
+      box-shadow: 0 10px 24px rgba(14, 165, 233, 0.32);
     }
 
     .btn-secondary {
-      background: var(--surface-2);
       color: var(--accent);
+      background: rgba(56, 189, 248, 0.06);
+      border-color: rgba(56, 189, 248, 0.25);
     }
 
     .btn-secondary:hover {
       border-color: var(--accent);
-      background: rgba(56, 189, 248, 0.1);
+      background: rgba(56, 189, 248, 0.14);
     }
 
     .footer-bar {
@@ -224,10 +329,10 @@
       justify-content: space-between;
       align-items: center;
       gap: 12px;
-      background: var(--surface);
+      background: rgba(15, 23, 42, 0.85);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px 18px;
+      border-radius: 14px;
+      padding: 14px 20px;
       font-size: 0.84rem;
       color: var(--muted);
     }
@@ -247,10 +352,12 @@
 <body>
   <main class="container">
     <section class="hero">
-      <div style="display:flex;justify-content:center;margin-bottom:14px;">
-        <img src="/static/loramesh-logo.jpg" alt="LoRaMesh logo" width="84" height="84" style="display:block;width:84px;height:84px;object-fit:cover;border-radius:16px;border:1.5px solid rgba(56,189,248,0.45);background:#ffffff;box-shadow:0 10px 28px rgba(0,0,0,0.35);" />
+      <div class="logo-showcase">
+        <div class="logo-frame">
+          <img src="/static/loramesh-logo.jpg" alt="LoRaMesh logo" width="128" height="128" />
+        </div>
       </div>
-      <span class="badge">LoRaMesh &bull; D2D-Aided LoRa Broadcast System</span>
+      <span class="badge"><span class="badge-dot"></span>LoRaMesh &bull; D2D-Aided LoRa Broadcast System</span>
       <h1>Choose Your LoRaMesh Portal</h1>
       <p>
         Sign in to your assigned workspace for live operations, or explore any portal safely in read-only Guest Preview mode using simulated data.
@@ -321,6 +428,8 @@
       <a href="/guest" id="guestOverviewLink">View System Architecture Overview &rarr;</a>
     </footer>
   </main>
+
+  {% include "partials/_copyright_footer.html" %}
 </body>
 
 </html>
