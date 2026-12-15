@@ -139,15 +139,17 @@
     width: 54px;
     height: 54px;
     border-radius: 8px;
-    background: #132245;
+    background: #ffffff;
     border: 1.5px solid var(--accent);
+    overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
   }
 
-  .brand-icon svg {
+  .brand-icon svg,
+  .brand-icon img {
     display: block;
     width: 50px;
     height: 50px;
@@ -244,7 +246,8 @@
     height: 46px;
   }
 
-  .sidebar.collapsed .brand-icon svg {
+  .sidebar.collapsed .brand-icon svg,
+  .sidebar.collapsed .brand-icon img {
     width: 38px;
     height: 38px;
   }
@@ -1264,7 +1267,8 @@
       height: 54px;
     }
 
-    .sidebar.collapsed .brand-icon svg {
+    .sidebar.collapsed .brand-icon svg,
+    .sidebar.collapsed .brand-icon img {
       width: 50px;
       height: 50px;
     }
