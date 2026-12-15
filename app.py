@@ -112,21 +112,36 @@ if not os.environ.get("DATABASE_URL", "").strip():
         pass
 
 
-def _bootstrap_admin_from_env():
-    """Create initial admin from LORA_ADMIN_USERNAME / LORA_ADMIN_PASSWORD if no admin exists."""
-    admin_user = os.environ.get("LORA_ADMIN_USERNAME", "").strip()
-    admin_pass = os.environ.get("LORA_ADMIN_PASSWORD", "")
-    if not admin_user or not admin_pass:
+def _bootstrap_users_from_env():
+    """Create initial admin, source, and receiver accounts from environment variables if set."""
+    env_accounts = (
+        ("admin", "LORA_ADMIN_USERNAME", "LORA_ADMIN_PASSWORD"),
+        ("source", "LORA_SOURCE_USERNAME", "LORA_SOURCE_PASSWORD"),
+        ("receiver", "LORA_RECEIVER_USERNAME", "LORA_RECEIVER_PASSWORD"),
+    )
+    configured = [
+        (role, os.environ.get(user_var, "").strip(), os.environ.get(pass_var, ""))
+        for role, user_var, pass_var in env_accounts
+    ]
+    if not any(username and password for _, username, password in configured):
         return
     try:
         with app.app_context():
-            if not has_admin(app.config["AUTH_DB_PATH"]):
-                create_user(admin_user, admin_pass, "admin", db_path=app.config["AUTH_DB_PATH"])
-    except (SQLAlchemyError, ValueError, DuplicateUserError):
+            db_path = app.config["AUTH_DB_PATH"]
+            for role, username, password in configured:
+                if not username or not password:
+                    continue
+                if role == "admin" and has_admin(db_path):
+                    continue
+                try:
+                    create_user(username, password, role, db_path=db_path)
+                except (ValueError, DuplicateUserError):
+                    pass
+    except SQLAlchemyError:
         pass
 
 
-_bootstrap_admin_from_env()
+_bootstrap_users_from_env()
 
 # Flask-WTF CSRF protection: validates a token on every POST/PUT/PATCH/DELETE
 # (form field 'csrf_token' or header 'X-CSRFToken').
