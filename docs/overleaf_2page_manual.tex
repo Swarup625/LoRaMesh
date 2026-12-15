@@ -1,12 +1,10 @@
-\documentclass[10pt,a4paper]{article}
+\documentclass[9.5pt,a4paper]{article}
 
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage[a4paper, left=13mm, right=13mm, top=12mm, bottom=14mm]{geometry}
+\usepackage[a4paper, left=13mm, right=13mm, top=11mm, bottom=14mm]{geometry}
 \usepackage{xcolor}
 \usepackage{graphicx}
-\usepackage{tcolorbox}
-\tcbuselibrary{skins,breakable}
 \usepackage{booktabs}
 \usepackage{tabularx}
 \usepackage{enumitem}
@@ -14,239 +12,192 @@
 \usepackage{hyperref}
 \usepackage{multicol}
 
-% --- LoRaMesh Brand Palette ---
-\definecolor{lmNavy}{HTML}{0B111E}
-\definecolor{lmSlate}{HTML}{1E293B}
-\definecolor{lmCyan}{HTML}{0284C7}
-\definecolor{lmCyanLight}{HTML}{E0F2FE}
-\definecolor{lmIndigo}{HTML}{4F46E5}
-\definecolor{lmIndigoLight}{HTML}{EEF2FF}
-\definecolor{lmGreen}{HTML}{16A34A}
-\definecolor{lmGreenLight}{HTML}{DCFCE7}
-\definecolor{lmAmber}{HTML}{D97706}
-\definecolor{lmAmberLight}{HTML}{FEF3C7}
-\definecolor{lmMuted}{HTML}{475569}
-\definecolor{lmBorder}{HTML}{CBD5E1}
+% --- Minimalist Monochrome + Single Subtle Accent Palette ---
+\definecolor{ink}{HTML}{0F172A}
+\definecolor{muted}{HTML}{475569}
+\definecolor{accent}{HTML}{0369A1}
+\definecolor{rulecol}{HTML}{CBD5E1}
+\definecolor{tint}{HTML}{F8FAFC}
 
 \hypersetup{
   colorlinks=true,
-  linkcolor=lmCyan,
-  urlcolor=lmCyan
+  linkcolor=accent,
+  urlcolor=accent
 }
 
 \pagestyle{fancy}
 \fancyhf{}
 \renewcommand{\headrulewidth}{0pt}
 \renewcommand{\footrulewidth}{0.4pt}
-\fancyfoot[L]{\scriptsize\color{lmMuted}\textbf{LoRaMesh User \& Operator Manual} $\bullet$ v1.0}
-\fancyfoot[C]{\scriptsize\color{lmMuted}\copyright\ 2026 Omm Swarup $\bullet$ MIT License}
-\fancyfoot[R]{\scriptsize\color{lmMuted}Page \thepage\ of 2}
+\fancyfoot[L]{\scriptsize\color{muted}LoRaMesh User \& Operator Manual (v1.0)}
+\fancyfoot[C]{\scriptsize\color{muted}\copyright\ 2026 Omm Swarup $\bullet$ MIT License}
+\fancyfoot[R]{\scriptsize\color{muted}Page \thepage\ of 2}
 
 \setlength{\parindent}{0pt}
-\setlength{\parskip}{4pt}
-\setlist[itemize]{leftmargin=1.1em, itemsep=1.5pt, topsep=2pt, parsep=0pt}
-\setlist[enumerate]{leftmargin=1.3em, itemsep=1.5pt, topsep=2pt, parsep=0pt}
+\setlength{\parskip}{3pt}
+\setlength{\columnsep}{14pt}
+\setlist[itemize]{leftmargin=1.1em, itemsep=1.5pt, topsep=1.5pt, parsep=0pt}
+\setlist[enumerate]{leftmargin=1.3em, itemsep=1.5pt, topsep=1.5pt, parsep=0pt}
 
-\newcommand{\secbar}[2]{%
-  \vspace{4pt}%
-  \noindent\colorbox{#1}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{white}\bfseries\small\ #2}}%
+\newcommand{\secnum}[1]{%
+  \vspace{5pt}%
+  {\noindent\color{accent}\bfseries\normalsize #1}\par
+  \vspace{-3pt}%
+  {\color{rulecol}\hrule height 0.7pt}\par
   \vspace{3pt}%
 }
 
 \begin{document}
+\color{ink}
 
-% ==================== PAGE 1: HEADER BANNER ====================
-\begin{tcolorbox}[
-  enhanced,
-  colback=lmNavy,
-  colframe=lmCyan,
-  boxrule=1.2pt,
-  arc=8pt,
-  left=10pt, right=10pt, top=8pt, bottom=8pt
-]
-  \begin{tabularx}{\linewidth}{@{}c X@{}}
-    \raisebox{-0.45\height}{%
-      \setlength{\fboxsep}{2pt}%
-      \colorbox{white}{\includegraphics[width=2.1cm,height=2.1cm]{loramesh-logo.jpg}}%
-    } &
-    \vspace{-1.1cm}
-    {\color{white}\LARGE\bfseries LoRaMesh}\\[2pt]
-    {\color{lmCyanLight}\large\bfseries User \& Operator Manual}\\[3pt]
-    {\color{white!85!black}\small D2D-Aided Cooperative LoRa Update Broadcast System (RFC~5053 Raptor + E22-900T22D / SimRadio)}\\[4pt]
-    {\scriptsize\color{lmCyanLight}\textbf{Repository:} \href{https://github.com/Swarup625/LoRaMesh}{\color{lmCyanLight}github.com/Swarup625/LoRaMesh}
-      \quad$\bullet$\quad \textbf{License:} MIT \quad$\bullet$\quad \textbf{Author:} Omm Swarup}
-  \end{tabularx}
-\end{tcolorbox}
-
-% ==================== 1. PORTAL ROLES ====================
-\secbar{lmNavy}{1. PORTAL ROLES \& ACCESS}
-
-LoRaMesh enforces server-side Role-Based Access Control (RBAC) across three operational portals plus a read-only Guest Preview (\texttt{/guest}).
-
-\vspace{2pt}
+% ==================== CLEAN HEADER ====================
 \noindent
-\begin{minipage}[t]{0.323\linewidth}
-  \begin{tcolorbox}[enhanced, colback=lmIndigoLight, colframe=lmIndigo, boxrule=0.9pt, arc=5pt, left=6pt, right=6pt, top=5pt, bottom=5pt, title={\bfseries\small Admin Portal (\texttt{/admin})}, coltitle=white, colbacktitle=lmIndigo]
-    \scriptsize
-    \begin{itemize}
-      \item Manage \texttt{source} \& \texttt{receiver} users
-      \item Register/edit Relay \& Receiver nodes
-      \item Tune LoRa radio \& D2D parameters
-      \item Start/stop \textbf{Local Sim} nodes
-      \item Inspect live logs \& session history
-    \end{itemize}
-  \end{tcolorbox}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.323\linewidth}
-  \begin{tcolorbox}[enhanced, colback=lmCyanLight, colframe=lmCyan, boxrule=0.9pt, arc=5pt, left=6pt, right=6pt, top=5pt, bottom=5pt, title={\bfseries\small Source Portal (\texttt{/source})}, coltitle=white, colbacktitle=lmCyan]
-    \scriptsize
-    \begin{itemize}
-      \item Check online/ready target receivers
-      \item Upload binary/firmware (4~MB max)
-      \item Validate RFC~5053 payload parameters
-      \item Start or stop owned broadcasts
-      \item Track phase, progress, ACKs \& TX logs
-    \end{itemize}
-  \end{tcolorbox}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.323\linewidth}
-  \begin{tcolorbox}[enhanced, colback=lmGreenLight, colframe=lmGreen, boxrule=0.9pt, arc=5pt, left=6pt, right=6pt, top=5pt, bottom=5pt, title={\bfseries\small Receiver Portal (\texttt{/receiver})}, coltitle=white, colbacktitle=lmGreen]
-    \scriptsize
-    \begin{itemize}
-      \item Verify node online \& LoRa readiness
-      \item Track superslots \& decoded batches
-      \item Monitor D2D heard \& ACKs sent
-      \item Confirm 8-byte SHA-256 prefix check
-      \item Download verified output files
-    \end{itemize}
-  \end{tcolorbox}
+\begin{minipage}[c]{1.65cm}
+  \includegraphics[width=1.55cm,height=1.55cm]{loramesh-logo.jpg}
+\end{minipage}\hspace{8pt}%
+\begin{minipage}[c]{\dimexpr\linewidth-1.65cm-10pt\relax}
+  {\LARGE\bfseries LoRaMesh — User \& Operator Manual}\\[2pt]
+  {\small\color{muted} D2D-Aided Cooperative LoRa Update Broadcast System (RFC~5053 Raptor Coding + E22-900T22D / Local Sim)}\\[2pt]
+  {\footnotesize\color{muted}
+    \textbf{Repository:} \url{https://github.com/Swarup625/LoRaMesh}
+    \quad$\bullet$\quad \textbf{License:} MIT
+    \quad$\bullet$\quad \textbf{Author:} Omm Swarup
+  }
 \end{minipage}
+\vspace{4pt}
+{\color{ink}\hrule height 1pt}
 
-% ==================== 2. QUICKSTART ====================
-\secbar{lmCyan}{2. FIRST-TIME SETUP \& QUICKSTART (NO HARDWARE NEEDED)}
+% ==================== 1. OVERVIEW & ROLES ====================
+\secnum{1. System Overview \& Portal Roles}
+\small
+\textbf{LoRaMesh} coordinates cooperative over-the-air file and firmware broadcasts using \textbf{RFC~5053 Raptor fountain coding} and \textbf{Device-to-Device (D2D)} relaying across four synchronized phases: \texttt{SETUP} $\rightarrow$ \texttt{DL} (Downlink) $\rightarrow$ \texttt{D2D} (Relay recovery) $\rightarrow$ \texttt{ACK}. Before every session, \texttt{lora\_config.py} syncs \texttt{runtime\_config.json} so all nodes compute an identical \texttt{Schedule.digest()}. Access is enforced server-side via Role-Based Access Control (RBAC):
 
+\begin{itemize}
+  \item \textbf{Admin (\texttt{/admin}):} Full system control — user accounts, node registry, LoRa/D2D parameters, Local Sim nodes, live logs, and broadcast history.
+  \item \textbf{Source (\texttt{/source}):} Select an online/ready receiver, upload payloads ($\le 4$~MB), start/stop owned broadcasts, and monitor ACKs and TX logs.
+  \item \textbf{Receiver (\texttt{/receiver}):} Monitor incoming superslots, decoded batches, D2D/ACK telemetry, 8-byte SHA-256 verification, and download files.
+  \item \textbf{Guest Preview (\texttt{/guest}):} Read-only architecture overview and simulated portal previews (\texttt{/guest/admin}, \texttt{/guest/source}, \texttt{/guest/receiver}).
+\end{itemize}
+
+% ==================== 2. INSTALLATION & FIRST-TIME SETUP ====================
+\secnum{2. Installation \& First-Time Setup}
 \begin{multicols}{2}
 \small
-\textbf{A. Local Setup (Python 3.12+)}
+\textbf{A. Local Installation (Python 3.12+)}
 \begin{enumerate}
-  \item Clone \& install dependencies:
+  \item Clone and create a virtual environment:
+    \texttt{git clone https://github.com/Swarup625/LoRaMesh.git}\\
+    \texttt{cd LoRaMesh \&\& python -m venv .venv}
+  \item Activate the environment and install packages:\\
     \texttt{pip install -r requirements.txt}
-  \item Apply Alembic database migrations:
+  \item Copy \texttt{.env.example} to \texttt{.env} and set \texttt{LORA\_SECRET\_KEY}.
+  \item Initialize database tables:\\
     \texttt{flask --app app db upgrade}
-  \item Create your initial admin account:
+  \item Create your first admin user:\\
     \texttt{python create\_admin.py}
-  \item Launch the gateway server:
+  \item Start the gateway server:\\
     \texttt{python app.py --host 0.0.0.0 --port 5000}
 \end{enumerate}
 
 \columnbreak
-\textbf{B. Cloud / Render Setup (No Shell Needed)}
+\textbf{B. Cloud / Render Deployment (No Shell Required)}
 \begin{enumerate}
-  \item Set \textbf{Start Command}:\\
+  \item \textbf{Build Command:} \texttt{pip install -r requirements.txt}
+  \item \textbf{Start Command:}\\
     \texttt{flask --app app db upgrade \&\& gunicorn --workers 1 --threads 4 --bind 0.0.0.0:\$PORT app:app}
-  \item Set \texttt{LORA\_ADMIN\_USERNAME} and \texttt{LORA\_ADMIN\_PASSWORD} (plus optional \texttt{LORA\_SOURCE\_*} and \texttt{LORA\_RECEIVER\_*}) in Environment Variables.
-  \item Open \texttt{/login} and sign in with your configured credentials.
+  \item In \textbf{Environment}, set \texttt{FLASK\_APP=app.py}, \texttt{LORA\_SECRET\_KEY}, \texttt{LORA\_COOKIE\_SECURE=true}, and optionally \texttt{DATABASE\_URL} (PostgreSQL).
+  \item Set \texttt{LORA\_ADMIN\_USERNAME} and \texttt{LORA\_ADMIN\_PASSWORD} (and optionally \texttt{LORA\_SOURCE\_*} / \texttt{LORA\_RECEIVER\_*}) to seed initial accounts automatically on startup.
 \end{enumerate}
 \end{multicols}
 
-% ==================== 3. BROADCAST PIPELINE ====================
-\secbar{lmIndigo}{3. COOPERATIVE D2D BROADCAST WORKFLOW}
-
-\begin{tcolorbox}[enhanced, colback=white, colframe=lmBorder, boxrule=0.8pt, arc=5pt, left=6pt, right=6pt, top=5pt, bottom=5pt]
-  \scriptsize\centering
-  \colorbox{lmIndigoLight}{\textbf{1. SETUP}} $\longrightarrow$
-  \colorbox{lmCyanLight}{\textbf{2. DL (Downlink)}} $\longrightarrow$
-  \colorbox{lmAmberLight}{\textbf{3. D2D Relay}} $\longrightarrow$
-  \colorbox{lmGreenLight}{\textbf{4. Decode, SHA-256 \& ACK}}
-  \vspace{4pt}
-
-  \raggedright
-  Before transmission, \texttt{lora\_config.py} syncs \texttt{runtime\_config.json} to all enabled agents so every node computes an identical \texttt{Schedule.digest()}. Source sends RFC~5053 Raptor symbols (\textbf{DL}); relays and peers recover lost packets during \textbf{D2D} superslots; receivers verify an \textbf{8-byte SHA-256 prefix} and return \textbf{ACK}s.
-\end{tcolorbox}
+% ==================== 3. ADMIN PORTAL GUIDE ====================
+\secnum{3. Using the Admin Portal (\texttt{/admin})}
+\small
+Open \texttt{/}, click \textbf{Admin Login}, and sign in. Use the left sidebar to operate each section:
+\begin{itemize}
+  \item \textbf{Overview:} Displays live cards for \emph{Fleet Readiness} (\texttt{X / Y Ready}), \emph{Portal Accounts}, active \emph{Radio Profile}, and \emph{Broadcast State}.
+  \item \textbf{User Management:} Create \texttt{source} and \texttt{receiver} accounts (usernames $\ge 3$ chars, passwords $\ge 8$ chars), enable/disable users, or reset passwords. The last active admin account cannot be deactivated.
+  \item \textbf{Node Management:} Register Relay (\texttt{role=relay}) and Receiver (\texttt{role=receiver}) nodes with unique integer \texttt{id}, \texttt{label}, \texttt{host}, \texttt{port} (\texttt{1024--65535}, default \texttt{5001}), \texttt{enabled} flag, and simulated drop probabilities \texttt{drop\_dl}, \texttt{drop\_d2d} $\in [0.0, 1.0]$.
+  \item \textbf{LoRa Configuration:} Choose Frequency Band (\texttt{IN865} 866.125~MHz, \texttt{EU868} 868.125~MHz, \texttt{US915} 915.125~MHz), Air Rate (\texttt{0.3k}--\texttt{62.5k}), TX Power (\texttt{10, 13, 17, 22}~dBm), Duty Cycle (\texttt{5\%} or \texttt{10\%} recommended for Local Sim), and Driver (\texttt{Local Sim} or \texttt{E22 Hardware}).
+  \item \textbf{Broadcast Control, Logs \& History:} In \texttt{Local Sim} mode, click \textbf{Start Local Sim Nodes} before broadcasting. Monitor live TX/Relay/Receiver logs in \textbf{Logs}, inspect past runs and per-node stats in \textbf{Broadcast History}, and update your password in \textbf{Profile}.
+\end{itemize}
 
 \newpage
 
-% ==================== PAGE 2: STEP-BY-STEP PORTAL USAGE ====================
-\secbar{lmNavy}{4. STEP-BY-STEP PORTAL USAGE GUIDE}
-
-\begin{tcolorbox}[enhanced, colback=lmCyanLight!45!white, colframe=lmCyan, boxrule=0.8pt, arc=5pt, left=8pt, right=8pt, top=6pt, bottom=6pt]
-  \small
-  \textbf{Step 1 — Prepare Fleet (Admin Portal \texttt{/admin}):}
-  \begin{itemize}
-    \item \textbf{Local Sim:} In \emph{Broadcast Control}, ensure driver is \texttt{Local Sim} and click \textbf{Start Local Sim Nodes}. In \emph{LoRa Configuration}, set Duty Cycle to \texttt{5\%} or \texttt{10\%} (very high duty cycles may yield $S_{\text{D2D}} = 0$).
-    \item \textbf{User Accounts:} Open \emph{User Management} to create \texttt{source} and \texttt{receiver} accounts (passwords $\ge 8$ chars).
-    \item \textbf{Nodes:} Open \emph{Node Management} to add/enable Relay and Receiver endpoints and set simulated \texttt{drop\_dl} / \texttt{drop\_d2d} rates ($0.0\text{--}1.0$).
-  \end{itemize}
-  \textbf{Step 2 — Launch Broadcast (Source Portal \texttt{/source}):}
-  Select an online, LoRa-ready target receiver, upload a payload file ($\le 4$~MB), and click \textbf{Start Broadcast}. Monitor live progress, ACKs, and TX logs.\\
-  \textbf{Step 3 — Verify \& Download (Receiver Portal \texttt{/receiver}):}
-  Follow superslots, decoded batches, D2D heard, and ACKs sent. Once \texttt{SHA-256 check OK} appears, click \textbf{Download Received File}.
-\end{tcolorbox}
-
-% ==================== 5. RADIO & ENV TABLES ====================
-\secbar{lmCyan}{5. RADIO PARAMETERS \& ENVIRONMENT VARIABLES}
-
-\begin{minipage}[t]{0.48\linewidth}
-  \scriptsize
-  \textbf{LoRa Radio \& Protocol Settings (\texttt{lora\_config.py})}
-  \vspace{2pt}
-  \begin{tabularx}{\linewidth}{@{}l X@{}}
-    \toprule
-    \textbf{Setting} & \textbf{Supported Values} \\
-    \midrule
-    Bands & \texttt{IN865} (866.125 MHz), \texttt{EU868} (868.125 MHz), \texttt{US915} (915.125 MHz) \\
-    Air Rates & \texttt{0.3k}, \texttt{1.2k}, \texttt{2.4k}, \texttt{4.8k}, \texttt{9.6k}, \texttt{19.2k}, \texttt{38.4k}, \texttt{62.5k} \\
-    TX Power & \texttt{10}, \texttt{13}, \texttt{17}, \texttt{22} dBm (\texttt{E22-900T22D}) \\
-    Drivers & \texttt{sim} (Local Sim) or \texttt{e22} (UART \texttt{/dev/ttyAMA0}) \\
-    \bottomrule
-  \end{tabularx}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.49\linewidth}
-  \scriptsize
-  \textbf{Key Environment Variables (\texttt{.env.example})}
-  \vspace{2pt}
-  \begin{tabularx}{\linewidth}{@{}l X@{}}
-    \toprule
-    \textbf{Variable} & \textbf{Purpose} \\
-    \midrule
-    \texttt{DATABASE\_URL} & PostgreSQL or SQLite URI (SQLite fallback if unset) \\
-    \texttt{LORA\_SECRET\_KEY} & 64-char hex session signing key \\
-    \texttt{LORA\_COOKIE\_SECURE} & Set \texttt{true} behind HTTPS \\
-    \texttt{LORA\_ADMIN\_*} & \texttt{USERNAME} / \texttt{PASSWORD} for initial admin \\
-    \texttt{LORA\_SOURCE\_*} & \texttt{USERNAME} / \texttt{PASSWORD} for initial source \\
-    \texttt{LORA\_RECEIVER\_*} & \texttt{USERNAME} / \texttt{PASSWORD} for initial receiver \\
-    \bottomrule
-  \end{tabularx}
-\end{minipage}
-
-% ==================== 6. HARDWARE SETUP ====================
-\secbar{lmGreen}{6. RASPBERRY PI + E22-900T22D HARDWARE DEPLOYMENT}
-
+% ==================== 4. SOURCE & RECEIVER PORTALS ====================
+\secnum{4. Using the Source (\texttt{/source}) \& Receiver (\texttt{/receiver}) Portals}
+\begin{multicols}{2}
 \small
-Install dependencies on all Pis: \texttt{pip install -r requirements.txt \&\& sudo apt install -y python3-serial python3-gpiozero python3-lgpio}
-\begin{itemize}
-  \item \textbf{Relay Pi(s):} \texttt{python3 node\_agent.py --role relay --id 0 --port 5001} \quad(use \texttt{--id 1} for a 2nd relay)
-  \item \textbf{Receiver Pi:} \texttt{python3 node\_agent.py --role receiver --id 2 --port 5001}
-  \item \textbf{TX Gateway Pi:} \texttt{python3 app.py --host 0.0.0.0 --port 5000} \quad$\rightarrow$ register Pi LAN IPs in \textbf{Node Management} \& select \textbf{E22 Hardware}.
-\end{itemize}
+\textbf{Source Portal (\texttt{/source})}
+\begin{enumerate}
+  \item Sign in with a \texttt{source} account via \textbf{Source Login}.
+  \item Verify at least one target receiver shows \textbf{Online / Ready}.
+  \item Select the target receiver and upload a firmware or binary file (maximum \textbf{4~MB}).
+  \item Click \textbf{Start Broadcast}. LoRaMesh validates RFC~5053 parameters, syncs \texttt{runtime\_config.json}, and starts transmission.
+  \item Watch the live phase (\texttt{SETUP}, \texttt{DL}, \texttt{D2D}, \texttt{ACK}), progress bar, ACK count, TX logs, and past runs in \textbf{History}. Click \textbf{Stop Broadcast} anytime to abort.
+\end{enumerate}
+
+\columnbreak
+\textbf{Receiver Portal (\texttt{/receiver})}
+\begin{enumerate}
+  \item Sign in with a \texttt{receiver} account via \textbf{Receiver Login}.
+  \item Confirm the receiver status shows \textbf{Online} and \textbf{LoRa Ready}.
+  \item During an active broadcast, monitor \textbf{Current Superslot}, \textbf{Symbols Received / Total $K$}, \textbf{Decoded Batches}, \textbf{D2D Heard}, and \textbf{ACKs Sent}.
+  \item When all batches decode, LoRaMesh verifies the \textbf{8-byte SHA-256 prefix} against the transmitted payload.
+  \item Once \texttt{SHA-256 check OK} appears, click \textbf{Download Received File} to save the file with its original filename.
+\end{enumerate}
+\end{multicols}
+
+% ==================== 5. HARDWARE DEPLOYMENT ====================
+\secnum{5. Hardware Deployment (Raspberry Pi + E22-900T22D)}
+\small
+On every Raspberry Pi (Relay, Receiver, and TX Gateway), install Python and GPIO/serial packages:
+\begin{center}
+  \texttt{pip install -r requirements.txt \&\& sudo apt install -y python3-serial python3-gpiozero python3-lgpio}
+\end{center}
+\begin{enumerate}
+  \item \textbf{Relay Pi(s):} Run \texttt{python3 node\_agent.py --role relay --id 0 --port 5001} (use \texttt{--id 1} for a second relay).
+  \item \textbf{Receiver Pi:} Run \texttt{python3 node\_agent.py --role receiver --id 2 --port 5001}. Optional flags: \texttt{--host}, \texttt{--script}, \texttt{--work-dir}.
+  \item \textbf{TX Gateway Pi:} Run \texttt{python3 app.py --host 0.0.0.0 --port 5000}.
+  \item In \textbf{Admin $\rightarrow$ Node Management}, enter each Pi's LAN IP and port \texttt{5001}. In \textbf{LoRa Configuration}, switch Driver to \textbf{E22 Hardware} (uses UART \texttt{/dev/ttyAMA0} at \texttt{115200}~baud) and verify local ISM band/duty-cycle compliance.
+\end{enumerate}
+
+% ==================== 6. ENVIRONMENT VARIABLES & DATABASE ====================
+\secnum{6. Environment Variables, Database Migration \& Testing}
+\small
+\begin{tabularx}{\linewidth}{@{}l l X@{}}
+  \toprule
+  \textbf{Variable} & \textbf{Default / Example} & \textbf{Purpose} \\
+  \midrule
+  \texttt{FLASK\_APP} & \texttt{app.py} & Required when running \texttt{flask db upgrade} \\
+  \texttt{DATABASE\_URL} & \texttt{postgresql+psycopg://...} & PostgreSQL or SQLite URI (defaults to local SQLite if unset) \\
+  \texttt{LORA\_SECRET\_KEY} & 64-char hex string & Flask session signing key (auto-saved to \texttt{.flask\_secret} if unset) \\
+  \texttt{LORA\_COOKIE\_SECURE} & \texttt{false} / \texttt{true} & Set \texttt{true} in production behind HTTPS \\
+  \texttt{LORA\_ADMIN\_USERNAME / PASSWORD} & (unset) & Auto-creates initial \texttt{admin} if no active admin exists \\
+  \texttt{LORA\_SOURCE\_USERNAME / PASSWORD} & (unset) & Auto-creates initial \texttt{source} account if username is unused \\
+  \texttt{LORA\_RECEIVER\_USERNAME / PASSWORD} & (unset) & Auto-creates initial \texttt{receiver} account if username is unused \\
+  \bottomrule
+\end{tabularx}
+\vspace{3pt}
+
+\textbf{SQLite $\rightarrow$ PostgreSQL Migration:} Run \texttt{python scripts/migrate\_sqlite\_to\_pg.py --include-config} (read-only on source files; see \texttt{docs/POSTGRESQL\_DEPLOYMENT.md}). \quad \textbf{Automated Tests:} Run \texttt{python -m unittest discover -s tests -v} (14 test modules).
 
 % ==================== 7. TROUBLESHOOTING ====================
-\secbar{lmAmber}{7. QUICK TROUBLESHOOTING}
+\secnum{7. Troubleshooting \& Citation}
+\small
+\begin{tabularx}{\linewidth}{@{}l X@{}}
+  \toprule
+  \textbf{Symptom} & \textbf{Resolution} \\
+  \midrule
+  No admin account exists on \texttt{/login} & Run \texttt{python create\_admin.py} locally, or set \texttt{LORA\_ADMIN\_USERNAME} \& \texttt{LORA\_ADMIN\_PASSWORD} in env vars. \\
+  Receiver shows Offline / Not Ready & In Local Sim, click \textbf{Start Local Sim Nodes} in \texttt{/admin}. On hardware, ensure \texttt{node\_agent.py} is running on port~\texttt{5001}. \\
+  \texttt{S\_D2D = 0} or slow recovery & Set Duty Cycle to \texttt{5\%} or \texttt{10\%} in \textbf{LoRa Configuration} so D2D superslots are allocated. \\
+  HTTP 503 Service Unavailable & Database is unreachable; verify PostgreSQL is running and \texttt{DATABASE\_URL} is valid. \\
+  Download button disabled on \texttt{/receiver} & Wait until all batches decode and \texttt{SHA-256 check OK} is reported in telemetry. \\
+  \bottomrule
+\end{tabularx}
+\vspace{4pt}
 
-\begin{tcolorbox}[enhanced, colback=lmAmberLight!55!white, colframe=lmAmber, boxrule=0.8pt, arc=5pt, left=7pt, right=7pt, top=5pt, bottom=5pt]
-  \scriptsize
-  \begin{itemize}
-    \item \textbf{``No administrator account exists yet'' on \texttt{/login}:} Run \texttt{python create\_admin.py} locally, or set \texttt{LORA\_ADMIN\_USERNAME} and \texttt{LORA\_ADMIN\_PASSWORD} in your cloud environment variables.
-    \item \textbf{Receiver shows Offline / Not Ready:} In Local Sim, click \textbf{Start Local Sim Nodes} in \texttt{/admin}. On hardware, verify \texttt{node\_agent.py} is running on port~\texttt{5001} and reachable over LAN.
-    \item \textbf{HTTP 503 Service Unavailable:} Database is unreachable; check \texttt{DATABASE\_URL} and PostgreSQL status.
-    \item \textbf{Download button disabled on \texttt{/receiver}:} Wait until all batches decode and \texttt{SHA-256 check OK} is reported.
-  \end{itemize}
-\end{tcolorbox}
-
-% ==================== CITATION FOOTER BOX ====================
-\begin{tcolorbox}[enhanced, colback=lmSlate!5!white, colframe=lmSlate, boxrule=0.7pt, arc=5pt, left=7pt, right=7pt, top=5pt, bottom=5pt]
-  \scriptsize
-  \textbf{How to Cite LoRaMesh:} Omm Swarup, ``\textit{LoRaMesh: D2D-Aided Cooperative LoRa Update Broadcast System},'' GitHub Repository (MIT License), 2026. Available: \url{https://github.com/Swarup625/LoRaMesh}. \textbf{Tests:} Run \texttt{python -m unittest discover -s tests -v} (14 test suites).
-\end{tcolorbox}
+{\footnotesize\color{muted}\textbf{Citation:} Omm Swarup, ``\textit{LoRaMesh: D2D-Aided Cooperative LoRa Update Broadcast System},'' GitHub (MIT License), 2026. \url{https://github.com/Swarup625/LoRaMesh}.}
 
 \end{document}
