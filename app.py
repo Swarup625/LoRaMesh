@@ -104,7 +104,7 @@ app.config.update(
     MAX_CONTENT_LENGTH=4 * 1024 * 1024,  # 4 MB upload cap
 )
 init_database(app)
-if not (app.config.get("SQLALCHEMY_DATABASE_URI") or "").startswith("postgresql"):
+if not os.environ.get("DATABASE_URL", "").strip():
     try:
         init_db(app.config["AUTH_DB_PATH"])
     except SQLAlchemyError:
