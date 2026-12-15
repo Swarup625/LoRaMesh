@@ -1,0 +1,133 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{microtype}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  urlcolor=blue!60!black,
+  citecolor=blue!60!black
+}
+
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  breaklines=true,
+  frame=single,
+  rulecolor=\color{black!20},
+  backgroundcolor=\color{black!3}
+}
+
+\begin{document}
+
+\title{LoRaMesh: An Open-Source D2D-Aided Cooperative LoRa Broadcast System and Control Plane}
+
+\author{
+  \IEEEauthorblockN{Omm Swarup}
+  \IEEEauthorblockA{
+    LoRaMesh Open-Source Project (MIT License) \\
+    Repository: \url{https://github.com/Swarup625/LoRaMesh}
+  }
+}
+
+\maketitle
+
+\begin{abstract}
+Long-Range (LoRa) point-to-multipoint firmware and file dissemination suffers from packet loss at cell-edge receivers, particularly under strict regional ISM duty-cycle constraints. \textbf{LoRaMesh} is an open-source, role-based web control plane and cooperative broadcast orchestration system built for Raspberry Pi and E22-900T22D LoRa transceivers. It wraps RFC~5053 Raptor fountain coding and Device-to-Device (D2D) cooperative relaying (\texttt{SETUP} $\rightarrow$ \texttt{DL} $\rightarrow$ \texttt{D2D} $\rightarrow$ \texttt{ACK}) behind a Flask/SQLAlchemy gateway, ensuring identical \texttt{Schedule.digest()} parameters across all nodes, end-to-end 8-byte SHA-256 prefix verification, and a built-in \texttt{SimRadio} local simulation mode for reproducible hardware-free evaluation.
+\end{abstract}
+
+\begin{IEEEkeywords}
+LoRa, Device-to-Device (D2D) Relaying, RFC 5053 Raptor Coding, Cooperative Broadcast, Raspberry Pi, Open-Source Software.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Reliable over-the-air (OTA) update dissemination in low-power wide-area networks (LPWANs) is challenging when receivers experience heterogeneous downlink (DL) channel quality. Cooperative Device-to-Device (D2D) relaying paired with fountain coding allows nearby nodes that successfully decode symbols to assist struggling receivers during dedicated D2D superslots.
+
+While protocol scripts (\texttt{source\_pi.py}, \texttt{relay\_pi.py}, \texttt{receiver\_pi.py}) implement the physical and link-layer mechanics, operating and evaluating multi-node testbeds requires coordinated configuration, live telemetry, role isolation, and persistent experiment tracking. \textbf{LoRaMesh} provides a complete, MIT-licensed control plane that bridges experimental LoRa D2D research and reproducible deployment.
+
+\section{System Architecture}
+LoRaMesh is structured as a three-tier distributed system:
+
+\begin{enumerate}
+  \item \textbf{Role-Based Web Portals:} Browser interfaces for \emph{Admin} (\texttt{/admin}), \emph{Source} (\texttt{/source}), \emph{Receiver} (\texttt{/receiver}), and read-only \emph{Guest Preview} (\texttt{/guest/*}).
+  \item \textbf{TX Gateway Bridge (\texttt{app.py}):} A Flask~3.x orchestration server (port~\texttt{5000}) with Flask-WTF CSRF protection, Werkzeug password hashing, and SQLAlchemy + Flask-Migrate/Alembic persistence (PostgreSQL~15+ primary, SQLite fallback).
+  \item \textbf{Distributed Node Agents (\texttt{node\_agent.py}):} Lightweight HTTP agents (port~\texttt{5001}) running on each Relay and Receiver Raspberry Pi, exposing \texttt{/ping}, \texttt{/config}, \texttt{/received\_file}, \texttt{/logs}, and \texttt{/stop}.
+\end{enumerate}
+
+Before each broadcast, \texttt{lora\_config.py} translates flat UI/API parameters into the nested \texttt{runtime\_config.json} schema and pushes it to all enabled agents so every node derives an identical \texttt{Schedule.digest()} hash.
+
+\section{Cooperative Protocol \& Radio Parameters}
+Each broadcast session executes in four coordinated phases:
+\begin{itemize}
+  \item \textbf{SETUP:} Announces session metadata, payload size, and Raptor coding parameters ($K$ source symbols, fragment size $b = 50$~bytes).
+  \item \textbf{DL (Downlink):} The source transmits fountain-encoded Raptor symbols over LoRa.
+  \item \textbf{D2D (Cooperative Relay):} Relays and receivers exchange missing symbols during scheduled D2D superslots controlled by \texttt{duty\_cycle\_percent}.
+  \item \textbf{ACK \& Verification:} Receivers decode batches, verify payload integrity via an \textbf{8-byte SHA-256 prefix} check, and transmit acknowledgments back to the source.
+\end{itemize}
+
+Table~\ref{tab:radio} summarizes the supported radio and protocol parameters in \texttt{lora\_config.py}.
+
+\begin{table}[t]
+\centering
+\caption{Supported LoRaMesh Radio and Protocol Parameters}
+\label{tab:radio}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Parameter} & \textbf{Supported Values / Defaults} \\
+\midrule
+Frequency Bands & \texttt{IN865} (866.125 MHz), \texttt{EU868} (868.125 MHz), \\
+                & \texttt{US915} (915.125 MHz) \\
+Air Data Rates  & \texttt{0.3k}, \texttt{1.2k}, \texttt{2.4k}, \texttt{4.8k}, \texttt{9.6k}, \texttt{19.2k}, \texttt{38.4k}, \texttt{62.5k} \\
+TX Power        & \texttt{10}, \texttt{13}, \texttt{17}, \texttt{22} dBm (\texttt{E22-900T22D}) \\
+Driver Modes    & \texttt{e22} (UART \texttt{/dev/ttyAMA0} @ 115200 baud), \texttt{sim} \\
+Protocol Mode   & \texttt{d2d} ($T_p = 30.0$~ms, $b = 50$~B, duty cycle $\ge 1\%$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Database Schema \& Security}
+LoRaMesh enforces server-side Role-Based Access Control (RBAC) with \texttt{HttpOnly}, \texttt{SameSite=Lax} sessions and CSRF validation on all state-changing requests. Alembic migration \texttt{f5a45867b3e3} manages five relational tables:
+\begin{itemize}
+  \item \texttt{users}: Account credentials, role (\texttt{admin}, \texttt{source}, \texttt{receiver}), and active status.
+  \item \texttt{system\_settings}: Active driver and radio profile JSON.
+  \item \texttt{nodes}: Registered relay/receiver endpoints with case-insensitive unique \texttt{(lower(host), port)} and simulated drop rates (\texttt{drop\_dl}, \texttt{drop\_d2d} $\in [0,1]$).
+  \item \texttt{broadcast\_sessions} \& \texttt{broadcast\_participants}: Per-session and per-node telemetry (superslots, decoded batches, D2D heard, ACKs sent, SHA-256 status).
+\end{itemize}
+
+\section{Evaluation Modes \& Reproducibility}
+LoRaMesh supports two execution modes using the exact same orchestration pipeline:
+\begin{enumerate}
+  \item \textbf{Local Simulation (\texttt{SimRadio}):} Launches local relay and receiver processes on a single host with configurable \texttt{drop\_dl} and \texttt{drop\_d2d} probabilities, enabling rapid protocol and UI verification without RF hardware.
+  \item \textbf{E22 Hardware Testbed:} Runs \texttt{node\_agent.py} on Raspberry Pi relay/receiver nodes and \texttt{app.py} on the TX gateway Pi, communicating over LAN and E22-900T22D transceivers.
+\end{enumerate}
+
+The repository includes 14 \texttt{unittest} modules under \texttt{tests/} (covering authentication, RBAC, database models, Alembic migrations, portal workflows, and N-node simulation) executed continuously via GitHub Actions on Python~3.12 and~3.13.
+
+\section{Software Availability \& Citation}
+LoRaMesh is released under the MIT License at \url{https://github.com/Swarup625/LoRaMesh}. To cite this system in academic work, use the following BibTeX entry:
+
+\begin{lstlisting}[language=TeX]
+@software{swarup2026loramesh,
+  author  = {Swarup, Omm},
+  title   = {{LoRaMesh}: D2D-Aided Cooperative LoRa
+             Update Broadcast System},
+  year    = {2026},
+  url     = {https://github.com/Swarup625/LoRaMesh},
+  license = {MIT}
+}
+\end{lstlisting}
+
+\begin{thebibliography}{1}
+\bibitem{rfc5053}
+M.~Luby, A.~Shokrollahi, M.~Watson, and T.~Stockhammer, ``Raptor Forward Error Correction Scheme for Object Delivery,'' IETF RFC~5053, Oct. 2007.
+\end{thebibliography}
+
+\end{document}
