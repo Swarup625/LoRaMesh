@@ -43,20 +43,27 @@ class OneClickDemoLoginTestCase(unittest.TestCase):
         r = c.post(f"/demo/login/{role}", data={"csrf_token": tok})
         return c, r
 
-    def test_portal_selection_renders_three_one_click_demo_login_buttons(self):
+    def test_portal_selection_omits_demo_login_buttons_and_renders_login_and_guest(self):
         c = self.flask_app.test_client()
         r = c.get("/")
         self.assertEqual(r.status_code, 200)
         html = r.get_data(as_text=True)
-        for needle in (
+        for removed in (
             'action="/demo/login/admin"',
             "Admin Demo Login",
             'action="/demo/login/source"',
             "Source Demo Login",
             'action="/demo/login/receiver"',
             "Receiver Demo Login",
+        ):
+            self.assertNotIn(removed, html)
+        for needle in (
             'href="/login?next=/admin"',
             'href="/guest/admin"',
+            'href="/login?next=/source"',
+            'href="/guest/source"',
+            'href="/login?next=/receiver"',
+            'href="/guest/receiver"',
         ):
             self.assertIn(needle, html)
 
