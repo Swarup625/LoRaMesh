@@ -27,6 +27,26 @@ def upgrade():
     def _has_index(table_name, index_name):
         if table_name not in existing_tables:
             return False
+        if bind.dialect.name == "sqlite":
+            return (
+                bind.execute(
+                    sa.text(
+                        "SELECT 1 FROM sqlite_master WHERE type = 'index' AND tbl_name = :tbl AND name = :idx"
+                    ),
+                    {"tbl": table_name, "idx": index_name},
+                ).fetchone()
+                is not None
+            )
+        if bind.dialect.name == "postgresql":
+            return (
+                bind.execute(
+                    sa.text(
+                        "SELECT 1 FROM pg_indexes WHERE schemaname = current_schema() AND tablename = :tbl AND indexname = :idx"
+                    ),
+                    {"tbl": table_name, "idx": index_name},
+                ).fetchone()
+                is not None
+            )
         return any(idx.get("name") == index_name for idx in insp.get_indexes(table_name))
 
     # 1. users
