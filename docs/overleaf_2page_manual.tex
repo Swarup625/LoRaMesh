@@ -56,7 +56,7 @@
 \end{minipage}\hspace{8pt}%
 \begin{minipage}[c]{\dimexpr\linewidth-1.5cm-10pt\relax}
   {\Large\bfseries LoRaMesh — Beginner's User \& Operator Manual}\\[1.5pt]
-  {\footnotesize\color{muted} D2D-Aided Cooperative LoRa File \& Firmware Broadcast System (RFC~5053 Raptor + E22-900T22D / Local Sim)}\\[1.5pt]
+  {\footnotesize\color{muted} Open-Source LoRa IoT Platform for Direct \& Cooperative D2D File Broadcasts (RFC~5053 Raptor + E22-900T22D / Local Sim)}\\[1.5pt]
   {\scriptsize\color{muted}
     \textbf{Repository:} \url{https://github.com/Swarup625/LoRaMesh}
     \quad$\bullet$\quad \textbf{License:} MIT
@@ -69,7 +69,7 @@
 % ==================== 1. WHAT IS LORAMESH ====================
 \secnum{1. What Is LoRaMesh \& Which Mode Should I Use?}
 \small
-\textbf{LoRaMesh} lets you send a file (such as a firmware update) from a \textbf{Source} to a \textbf{Receiver} over long-range LoRa radio. If packets are lost, nearby \textbf{Relay} nodes automatically help re-send missing pieces (called \emph{Device-to-Device / D2D relaying}) and verify the final file with a \textbf{SHA-256} checksum. You control everything from a web browser using three role-based portals:
+\textbf{LoRaMesh} is an open-source \textbf{LoRa IoT platform} that lets you send files, telemetry payloads, or firmware updates from a \textbf{Source} to one or more \textbf{Receivers} over long-range LoRa radio. You can transmit \textbf{directly} (Source $\rightarrow$ Receiver without any relay) or enable \textbf{optional D2D Relay nodes} to automatically re-send missed packets over longer distances. Every transfer is protected by RFC~5053 Raptor coding and verified with a \textbf{SHA-256} checksum. You control everything from a web browser using three role-based portals:
 \begin{itemize}
   \item \textbf{Admin (\texttt{/admin}):} Sets up users, registers Relay/Receiver nodes, tunes radio settings, and starts/stops Local Simulation.
   \item \textbf{Source (\texttt{/source}):} Uploads a file ($\le 4$~MB), picks a target receiver, and starts/stops the broadcast.
@@ -212,12 +212,12 @@ When moving from \textbf{Local Sim} to physical Raspberry Pis on the same Wi-Fi/
 \small
 \begin{itemize}
   \item \textbf{Raptor Coding (RFC~5053) \& $K$:} Splits your file into $K$ fragments and generates extra repair packets so receivers can still rebuild the file even if some packets are lost over the air.
-  \item \textbf{D2D (Device-to-Device) Relaying:} After the Source broadcasts (\texttt{DL}), nearby Relay and Receiver nodes share missing packets with each other (\texttt{D2D}) so edge nodes recover faster.
+  \item \textbf{D2D (Device-to-Device) Relaying (Optional):} When enabled, nearby Relay and Receiver nodes share missing packets with each other (\texttt{D2D}) so edge nodes recover faster; in direct mode, Source transmits straight to Receiver without relays.
   \item \textbf{Schedule.digest():} A configuration fingerprint shared across all nodes to guarantee every Raspberry Pi uses the exact same radio timing and channel.
   \item \textbf{8-Byte SHA-256 Prefix:} A cryptographic checksum verified by the Receiver before unlocking the download button, ensuring the received file is 100\% intact.
 \end{itemize}
 \vspace{4pt}
 
-{\footnotesize\color{muted}\textbf{Citation:} Omm Swarup, ``\textit{LoRaMesh: D2D-Aided Cooperative LoRa Update Broadcast System},'' GitHub (MIT License), 2026. \url{https://github.com/Swarup625/LoRaMesh}.}
+{\footnotesize\color{muted}\textbf{Citation:} Omm Swarup, ``\textit{LoRaMesh: Open-Source LoRa IoT Platform for Direct \& Cooperative D2D Broadcasts},'' GitHub (MIT License), 2026. \url{https://github.com/Swarup625/LoRaMesh}.}
 
 \end{document}
