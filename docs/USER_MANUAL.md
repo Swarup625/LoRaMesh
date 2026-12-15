@@ -1,6 +1,6 @@
 # LoRaMesh User & Operator Manual
 
-**Version:** 1.0 &bull; **Author:** Omm Swarup &bull; **License:** [MIT](../LICENSE)
+**Version:** 1.0 &bull; **Author:** [Omm Swarup](https://omm-swarup.vercel.app) &bull; **License:** [MIT](../LICENSE)
 
 This manual explains how to set up, operate, and troubleshoot **LoRaMesh**—an open-source LoRa IoT platform supporting both **direct Source → Receiver broadcasts** (without relays) and **optional D2D cooperative relaying**—across all three portals (**Admin**, **Source**, **Receiver**), **Local Simulation** mode, and **Raspberry Pi + E22-900T22D** hardware deployments.
 
