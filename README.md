@@ -33,6 +33,7 @@
 - [Cloud Deployment (Render)](#cloud-deployment-render)
 - [Running Tests](#running-tests)
 - [Security & Contributing](#security--contributing)
+- [User & Operator Manual](docs/USER_MANUAL.md)
 - [License](#license)
 
 ---
