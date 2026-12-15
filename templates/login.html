@@ -352,7 +352,7 @@
         {% set portal_label = 'Admin Portal' if next_url == '/admin' else ('Source Portal' if next_url == '/source' else ('Receiver Portal' if next_url == '/receiver' else 'Control Portal')) %}
         <span class="brand-pill"><span class="dot"></span>{{ portal_label }}</span>
         <h1>Sign in to LoRaMesh</h1>
-        <p>Access your assigned Source, Receiver, or Admin workspace for D2D-aided LoRa broadcasts.</p>
+        <p>Access your assigned Source, Receiver, or Admin workspace for direct or D2D-relayed LoRa broadcasts.</p>
       </div>
 
       {% if not has_admin %}

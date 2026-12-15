@@ -1,11 +1,12 @@
 <div align="center">
   <img src="static/loramesh-logo.jpg" alt="LoRaMesh Logo" width="132" />
   <h1>LoRaMesh</h1>
-  <p><strong>D2D-Aided Cooperative LoRa Update Broadcast System</strong></p>
+  <p><strong>Open-Source LoRa IoT Platform for Direct &amp; Cooperative D2D Broadcasts</strong></p>
   <p>
-    An open-source, role-based control plane and cooperative over-the-air broadcast platform for
-    <strong>Raspberry Pi + E22 LoRa</strong> networks, powered by <strong>RFC 5053 Raptor coding</strong>
-    and <strong>Device-to-Device (D2D) relaying</strong>.
+    An open-source, role-based LoRa IoT control plane and over-the-air file broadcast platform for
+    <strong>Raspberry Pi + E22 LoRa</strong> networks. Send files or firmware <strong>directly</strong>
+    (Source &rarr; Receiver without relays) or enable <strong>optional D2D relaying</strong> with
+    <strong>RFC 5053 Raptor coding</strong>.
   </p>
 
   <p>
@@ -40,7 +41,7 @@
 
 ## Overview
 
-Standard LoRa point-to-multipoint updates suffer when edge receivers experience packet loss. **LoRaMesh** solves this by combining:
+**LoRaMesh** is an open-source LoRa IoT platform for reliable file, payload, and firmware delivery over long-range LoRa radio—supporting both **direct Source → Receiver broadcasts** (no relay required) and **optional cooperative D2D relaying**:
 
 1. **RFC 5053 Raptor Fountain Coding**: Source payloads are fragmented and fountain-encoded so receivers can reconstruct batches from any sufficient subset of symbols.
 2. **Cooperative D2D Relaying (`SETUP → DL → D2D → ACK`)**: Relay and receiver nodes assist each other via Device-to-Device (D2D) retransmissions during dedicated D2D superslots, dramatically improving delivery reliability.
