@@ -6,128 +6,273 @@
   <title>Sign In &bull; LoRaMesh D2D Broadcast System</title>
   <style>
     :root {
-      --bg: #0b111e;
-      --surface: #121b2e;
-      --surface-2: #18243d;
-      --border: #253659;
-      --text: #e6edf7;
-      --muted: #8fa3c4;
+      --bg: #080d18;
+      --surface: #0f172a;
+      --surface-2: #16223a;
+      --input-bg: #0a101f;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(56, 189, 248, 0.45);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
       --accent: #38bdf8;
       --accent-2: #6366f1;
       --green: #22c55e;
       --amber: #f59e0b;
       --red: #ef4444;
-      --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      --sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
+
     * { box-sizing: border-box; }
+
     body {
       margin: 0;
       min-height: 100vh;
       font-family: var(--sans);
-      background:
-        radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.08), transparent 40%),
-        radial-gradient(circle at 80% 80%, rgba(99, 102, 241, 0.1), transparent 45%),
-        var(--bg);
       color: var(--text);
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(60% 50% at 15% 15%, rgba(56, 189, 248, 0.12), transparent 65%),
+        radial-gradient(55% 50% at 85% 85%, rgba(99, 102, 241, 0.14), transparent 65%),
+        linear-gradient(rgba(148, 163, 184, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.03) 1px, transparent 1px);
+      background-size: auto, auto, 36px 36px, 36px 36px;
       display: grid;
       place-items: center;
-      padding: 20px;
+      padding: 24px 16px;
+      -webkit-font-smoothing: antialiased;
     }
-    .login-card {
+
+    .login-shell {
       width: 100%;
-      max-width: 420px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 28px;
-      display: flex;
-      flex-direction: column;
-      gap: 18px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
-    }
-    .brand h1 {
-      margin: 0;
-      font-size: 1.3rem;
-      font-weight: 700;
-      letter-spacing: -0.01em;
-    }
-    .brand p {
-      margin: 6px 0 0;
-      font-size: 0.85rem;
-      color: var(--muted);
-      line-height: 1.45;
-    }
-    .alert {
-      padding: 10px 12px;
-      border-radius: 8px;
-      font-size: 0.84rem;
-      line-height: 1.4;
-    }
-    .alert-error {
-      background: rgba(239, 68, 68, 0.12);
-      border: 1px solid rgba(239, 68, 68, 0.45);
-      color: #fca5a5;
-    }
-    .alert-info {
-      background: rgba(34, 197, 94, 0.12);
-      border: 1px solid rgba(34, 197, 94, 0.45);
-      color: #86efac;
-    }
-    .alert-warn {
-      background: rgba(245, 158, 11, 0.12);
-      border: 1px solid rgba(245, 158, 11, 0.45);
-      color: #fcd34d;
-    }
-    form {
+      max-width: 440px;
       display: flex;
       flex-direction: column;
       gap: 14px;
     }
+
+    .login-card {
+      position: relative;
+      width: 100%;
+      background: linear-gradient(180deg, rgba(22, 34, 58, 0.92) 0%, rgba(15, 23, 42, 0.96) 100%);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 32px 30px 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      box-shadow:
+        0 24px 60px rgba(0, 0, 0, 0.55),
+        0 0 0 1px rgba(255, 255, 255, 0.03) inset;
+      backdrop-filter: blur(12px);
+      overflow: hidden;
+    }
+
+    .login-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 3px;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 10px;
+    }
+
+    .brand-logo-wrap {
+      width: 68px;
+      height: 68px;
+      border-radius: 16px;
+      background: #ffffff;
+      border: 1.5px solid rgba(56, 189, 248, 0.45);
+      box-shadow: 0 10px 26px rgba(2, 132, 199, 0.22);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .brand-logo-wrap img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .brand-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+    }
+
+    .brand-pill .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.42rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #f8fafc;
+    }
+
+    .brand p {
+      margin: 0;
+      font-size: 0.86rem;
+      color: var(--muted);
+      line-height: 1.5;
+      max-width: 340px;
+    }
+
+    .alert {
+      padding: 11px 13px;
+      border-radius: 10px;
+      font-size: 0.83rem;
+      line-height: 1.45;
+    }
+
+    .alert-error {
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+    }
+
+    .alert-info {
+      background: rgba(34, 197, 94, 0.12);
+      border: 1px solid rgba(34, 197, 94, 0.38);
+      color: #bbf7d0;
+    }
+
+    .alert-warn {
+      background: rgba(245, 158, 11, 0.11);
+      border: 1px solid rgba(245, 158, 11, 0.38);
+      color: #fde68a;
+    }
+
+    form {
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+
     .field {
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 7px;
     }
+
     .field label {
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       font-weight: 600;
-      color: var(--muted);
+      letter-spacing: 0.02em;
+      color: #cbd5e1;
     }
+
+    .input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
     .field input {
       width: 100%;
-      background: var(--bg);
+      background: var(--input-bg);
       color: var(--text);
       border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px 12px;
-      font-size: 0.92rem;
+      border-radius: 10px;
+      padding: 11px 13px;
+      font-size: 0.94rem;
+      font-family: inherit;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
     }
+
+    .field input.has-toggle {
+      padding-right: 64px;
+    }
+
+    .field input::placeholder {
+      color: #64748b;
+    }
+
     .field input:focus {
       outline: none;
       border-color: var(--accent);
+      background: #0c1427;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
     }
+
+    .pw-toggle {
+      position: absolute;
+      right: 8px;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      color: var(--muted);
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 4px 8px;
+      cursor: pointer;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+
+    .pw-toggle:hover {
+      color: var(--text);
+      background: rgba(148, 163, 184, 0.1);
+    }
+
     button.btn-submit {
       margin-top: 4px;
+      width: 100%;
       border: none;
-      border-radius: 8px;
-      padding: 11px 16px;
-      font-size: 0.92rem;
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-size: 0.94rem;
       font-weight: 600;
-      color: #fff;
-      background: linear-gradient(135deg, #0284c7, #4f46e5);
+      letter-spacing: 0.01em;
+      color: #ffffff;
+      background: linear-gradient(135deg, #0ea5e9 0%, #4f46e5 100%);
+      box-shadow: 0 8px 22px rgba(14, 165, 233, 0.25);
       cursor: pointer;
-      transition: filter 0.15s ease;
+      transition: transform 0.12s ease, filter 0.15s ease, box-shadow 0.15s ease;
     }
+
     button.btn-submit:hover {
-      filter: brightness(1.1);
+      filter: brightness(1.08);
+      box-shadow: 0 10px 26px rgba(14, 165, 233, 0.35);
     }
+
+    button.btn-submit:active {
+      transform: translateY(1px);
+    }
+
     .divider {
       display: flex;
       align-items: center;
-      gap: 10px;
-      color: var(--muted);
-      font-size: 0.78rem;
+      gap: 12px;
+      color: #64748b;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
     }
+
     .divider::before,
     .divider::after {
       content: "";
@@ -135,83 +280,144 @@
       height: 1px;
       background: var(--border);
     }
-    a.btn-guest {
-      display: block;
+
+    .secondary-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    a.btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       text-align: center;
       text-decoration: none;
       border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px 16px;
-      font-size: 0.88rem;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.84rem;
       font-weight: 600;
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.03);
+      transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+    }
+
+    a.btn-secondary.accent {
       color: var(--accent);
-      background: var(--surface-2);
-      transition: border-color 0.15s ease, background 0.15s ease;
+      border-color: rgba(56, 189, 248, 0.28);
+      background: rgba(56, 189, 248, 0.07);
     }
-    a.btn-guest:hover {
-      border-color: var(--accent);
-      background: rgba(56, 189, 248, 0.1);
+
+    a.btn-secondary:hover {
+      border-color: var(--border-strong);
+      background: rgba(56, 189, 248, 0.12);
     }
+
     .footer-note {
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       color: var(--muted);
       border-top: 1px solid var(--border);
-      padding-top: 12px;
-      line-height: 1.45;
+      padding-top: 14px;
+      text-align: center;
+      line-height: 1.5;
     }
+
     code {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.76rem;
       color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    @media (max-width: 420px) {
+      .login-card {
+        padding: 26px 20px 22px;
+      }
+      .secondary-actions {
+        grid-template-columns: 1fr;
+      }
     }
   </style>
 </head>
 <body>
-  <main class="login-card">
-    <div class="brand">
-      <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
-        <img src="/static/loramesh-logo.jpg" alt="LoRaMesh logo" width="52" height="52" style="display:block;width:52px;height:52px;object-fit:cover;border-radius:10px;border:1.5px solid rgba(56,189,248,0.45);background:#ffffff;flex-shrink:0;" />
-        <h1 style="margin:0;">LoRaMesh Control Portal</h1>
+  <div class="login-shell">
+    <main class="login-card">
+      <div class="brand">
+        <div class="brand-logo-wrap">
+          <img src="/static/loramesh-logo.jpg" alt="LoRaMesh logo" width="68" height="68" />
+        </div>
+        {% set portal_label = 'Admin Portal' if next_url == '/admin' else ('Source Portal' if next_url == '/source' else ('Receiver Portal' if next_url == '/receiver' else 'Control Portal')) %}
+        <span class="brand-pill"><span class="dot"></span>{{ portal_label }}</span>
+        <h1>Sign in to LoRaMesh</h1>
+        <p>Access your assigned Source, Receiver, or Admin workspace for D2D-aided LoRa broadcasts.</p>
       </div>
-      <p>Sign in to access your assigned Source, Receiver, or Admin workspace.</p>
-    </div>
 
-    {% if not has_admin %}
-    <div class="alert alert-warn">
-      No administrator account exists yet. Run <code>python create_admin.py</code> on the host to create your first admin user.
-    </div>
-    {% endif %}
-
-    {% if logged_out %}
-    <div class="alert alert-info">You have been signed out securely.</div>
-    {% endif %}
-
-    {% if error %}
-    <div class="alert alert-error">{{ error }}</div>
-    {% endif %}
-
-    <form method="POST" action="/login">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-      {% if next_url %}
-      <input type="hidden" name="next" value="{{ next_url }}" />
+      {% if not has_admin %}
+      <div class="alert alert-warn">
+        No administrator account exists yet. Set <code>LORA_ADMIN_USERNAME</code> &amp; <code>LORA_ADMIN_PASSWORD</code> or run <code>python create_admin.py</code> on the host.
+      </div>
       {% endif %}
-      <div class="field">
-        <label for="username">Username</label>
-        <input id="username" name="username" type="text" autocomplete="username" required autofocus />
-      </div>
-      <div class="field">
-        <label for="password">Password</label>
-        <input id="password" name="password" type="password" autocomplete="current-password" required />
-      </div>
-      <button type="submit" class="btn-submit">Sign In</button>
-    </form>
 
-    <div class="divider">or</div>
-    <a href="/guest" class="btn-guest">Explore as Guest</a>
-    <a href="/" class="btn-guest" style="color: var(--muted); font-size: 0.82rem;">&larr; Back to Portal Selection</a>
+      {% if logged_out %}
+      <div class="alert alert-info">You have been signed out securely.</div>
+      {% endif %}
 
-    <div class="footer-note">
-      Access is enforced server-side by role (<code>admin</code>, <code>source</code>, <code>receiver</code>).
-    </div>
-  </main>
+      {% if error %}
+      <div class="alert alert-error">{{ error }}</div>
+      {% endif %}
+
+      <form method="POST" action="/login" autocomplete="on">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        {% if next_url %}
+        <input type="hidden" name="next" value="{{ next_url }}" />
+        {% endif %}
+
+        <div class="field">
+          <label for="username">Username</label>
+          <div class="input-wrap">
+            <input id="username" name="username" type="text" placeholder="Enter your username" autocomplete="username" required autofocus />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="password">Password</label>
+          <div class="input-wrap">
+            <input id="password" name="password" class="has-toggle" type="password" placeholder="Enter your password" autocomplete="current-password" required />
+            <button type="button" id="togglePwBtn" class="pw-toggle" aria-label="Show password">Show</button>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-submit">Sign In</button>
+      </form>
+
+      <div class="divider">or</div>
+
+      <div class="secondary-actions">
+        <a href="/guest" class="btn-secondary accent">Explore as Guest</a>
+        <a href="/" class="btn-secondary">&larr; All Portals</a>
+      </div>
+
+      <div class="footer-note">
+        Server-side RBAC enforced for <code>admin</code>, <code>source</code>, and <code>receiver</code> roles.
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      var pwInput = document.getElementById('password');
+      var toggleBtn = document.getElementById('togglePwBtn');
+      if (!pwInput || !toggleBtn) return;
+      toggleBtn.addEventListener('click', function () {
+        var isHidden = pwInput.type === 'password';
+        pwInput.type = isHidden ? 'text' : 'password';
+        toggleBtn.textContent = isHidden ? 'Hide' : 'Show';
+        toggleBtn.setAttribute('aria-label', isHidden ? 'Hide password' : 'Show password');
+      });
+    })();
+  </script>
 </body>
 </html>
