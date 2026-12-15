@@ -11,6 +11,8 @@
 \usepackage{fancyhdr}
 \usepackage{hyperref}
 \usepackage{multicol}
+\usepackage{microtype}
+\DisableLigatures[-]{family = tt*}
 
 % --- Minimalist Monochrome + Single Subtle Accent Palette ---
 \definecolor{ink}{HTML}{0F172A}
@@ -39,11 +41,11 @@
 \setlist[enumerate]{leftmargin=1.35em, itemsep=2pt, topsep=2pt, parsep=0pt}
 
 \newcommand{\secnum}[1]{%
-  \vspace{6pt}%
+  \vspace{7pt}%
   {\noindent\color{accent}\bfseries\normalsize #1}\par
-  \vspace{-3pt}%
-  {\color{rulecol}\hrule height 0.7pt}\par
-  \vspace{3pt}%
+  \vspace{2pt}%
+  {\color{rulecol}\hrule height 0.7pt}%
+  \vspace{4pt}%
 }
 
 \begin{document}
